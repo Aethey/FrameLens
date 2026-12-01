@@ -5,13 +5,18 @@
 //  Created by Ry@ on 2026/12/01.
 //
 
-import SwiftUI
+import AppKit
 
 @main
-struct FrameLensApp: App {
-    var body: some Scene {
-        WindowGroup {
-            ContentView()
+enum FrameLensApp {
+    @MainActor
+    static func main() {
+        let application = NSApplication.shared
+        let controller = FrameLensController()
+        application.setActivationPolicy(.accessory)
+        application.delegate = controller
+        withExtendedLifetime(controller) {
+            application.run()
         }
     }
 }
