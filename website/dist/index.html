@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d110f">
+  <meta name="description" content="FrameLens is a macOS menu bar app for translating screen captures, asking questions about them, and revisiting local history.">
+  <title>FrameLens for macOS</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="demo.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="wordmark" href="#top" aria-label="FrameLens home">
+        <span class="lens-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        FrameLens
+      </a>
+      <nav class="site-nav" aria-label="Feature demos">
+        <a href="#capture">Capture</a>
+        <a href="#translate">Translate</a>
+        <a href="#analyze">Analyze</a>
+        <a href="#follow-up">Follow-up</a>
+        <a href="#history">History</a>
+        <a href="#agent">Agents</a>
+      </nav>
+      <a class="button button-small" href="#capture" data-play="capture"><i class="play-mark" aria-hidden="true"></i>Watch demo</a>
+    </div>
+    <div class="reading-progress" aria-hidden="true"></div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero shell" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <h1 id="hero-title">FrameLens <small>for macOS</small></h1>
+        <div class="hero-details">
+          <p>A menu bar app for translating screen captures and asking questions in a panel beside your selection.</p>
+          <div class="shortcut-hint" aria-label="Hold Option and S, then drag to select">
+            <span aria-hidden="true"><kbd>⌥</kbd><kbd>S</kbd></span>
+            <span>Hold and drag</span>
+          </div>
+        </div>
+      </div>
+
+      <figure id="capture" class="demo hero-demo" data-demo="capture" data-step="ready" aria-label="Screen capture demo">
+        <div class="scene capture-scene" aria-hidden="true">
+          <div class="mac-menubar">
+            <span class="menubar-name"><span class="finder-icon"></span>FrameLens</span>
+            <span class="menubar-command">Capture Area <span>⌥S</span></span>
+          </div>
+          <div class="paper-window capture-paper">
+            <div class="window-bar">
+              <span class="traffic-lights"><i></i><i></i><i></i></span>
+              <span>Field Notes</span>
+            </div>
+            <div class="paper-content">
+              <p class="article-title">Morning at Happo Pond</p>
+              <img class="article-photo" src="assets/alpine-lake.webp" alt="" width="1536" height="1024" fetchpriority="high">
+              <div class="article-selection">
+                <p>On still mornings, the Hakuba peaks are reflected in the pond.</p>
+                <span class="selection-outline"></span>
+                <span class="selection-cursor"></span>
+              </div>
+            </div>
+          </div>
+          <div class="shortcut-pop"><kbd>⌥</kbd><kbd>S</kbd></div>
+          <div class="hud capture-hud">
+            <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
+            <div class="hud-editor">Enter additional context here</div>
+            <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized">Analyze</span></div>
+          </div>
+        </div>
+        <figcaption class="demo-caption">
+          <span class="demo-caption-label">Capture<span class="caption-divider"></span>Sample page</span>
+          <span class="demo-status" data-step-caption aria-hidden="true">Panel opens beside the selection</span>
+          <button class="replay-button" type="button" data-replay hidden aria-label="Replay the capture demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+          <span class="sr-only">Hold Option and S and drag to select an area. After you release the mouse, the panel opens beside your selection. Add context, then choose Translate or Analyze.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <section id="translate" class="chapter">
+      <div class="shell split-chapter">
+        <div class="chapter-copy">
+          <h2>Translate a selection</h2>
+          <p>Select text on a page, in an image, or in an app. Read the translation in the panel beside it.</p>
+        </div>
+        <figure class="demo" data-demo="translate" data-step="result" aria-label="Japanese-to-English translation demo">
+          <div class="scene translation-scene" aria-hidden="true">
+            <div class="paper-window translation-paper">
+              <div class="window-bar"><span class="traffic-lights"><i></i><i></i><i></i></span><span>Field Notes</span></div>
+              <div class="paper-content">
+                <p class="article-title" lang="ja">八方池の朝</p>
+                <img class="article-photo" src="assets/alpine-lake.webp" alt="" width="1536" height="1024" loading="lazy" decoding="async">
+                <div class="article-selection">
+                  <p lang="ja">朝の八方池では、風が止むと水面に白馬の山並みが映ります。</p>
+                  <span class="selection-outline"></span>
+                  <span class="selection-cursor"></span>
+                </div>
+              </div>
+            </div>
+            <div class="hud translation-hud stateful-hud">
+              <div class="hud-pane" data-phase="compose">
+                <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
+                <div class="hud-editor"><span class="translation-instruction">Translate to English.</span></div>
+                <div class="hud-actions"><span class="hud-button demo-press">Translate</span><span class="hud-button emphasized">Analyze</span></div>
+              </div>
+              <div class="hud-pane" data-phase="working">
+                <div class="hud-header"><strong>Translating with Codex…</strong><span class="hud-button">Cancel</span><span class="hud-close"></span></div>
+              </div>
+              <div class="hud-pane" data-phase="result">
+                <div class="hud-header"><strong>Translation</strong><span class="hud-button">Copy</span><span class="hud-close"></span></div>
+                <div class="hud-result">
+                  <div class="result-request"><span class="snippet-thumbnail" lang="ja">朝の八方池では、風が止むと</span>Translate to English.</div>
+                  <p>On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-caption-label">Translation<span class="caption-divider"></span>Sample page</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Japanese into English</span>
+            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the translation demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+            <span class="sr-only">A Japanese passage is selected and translated into English. The translation reads “On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.”</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="analyze" class="chapter analysis-chapter">
+      <div class="shell split-chapter reverse-chapter">
+        <div class="chapter-copy">
+          <h2>Ask about a chart</h2>
+          <p>Capture a chart and ask about a number, a trend, or a change.</p>
+        </div>
+        <figure class="demo" data-demo="analyze" data-step="result" aria-label="Chart analysis demo">
+          <div class="scene analysis-scene" aria-hidden="true">
+            <div class="data-window analysis-window">
+              <div class="window-bar"><span class="traffic-lights"><i></i><i></i><i></i></span><span>Store dashboard</span></div>
+              <div class="dashboard-content">
+                <div class="metric-heading"><strong>Checkout conversion</strong><span>Last 7 days</span></div>
+                <div class="chart-region">
+                  <div class="chart">
+                    <div class="chart-axis"><span>4%</span><span>3%</span><span>2%</span><span>1%</span><span>0%</span></div>
+                    <div class="chart-columns">
+                      <div style="--bar:90%"><i></i><span>Mon</span></div>
+                      <div style="--bar:92.5%"><i></i><span>Tue</span></div>
+                      <div style="--bar:97.5%"><i></i><span>Wed</span></div>
+                      <div style="--bar:80%"><i></i><span>Thu</span></div>
+                      <div class="bar-focus" style="--bar:60%"><i></i><span>Fri</span></div>
+                      <div style="--bar:72.5%"><i></i><span>Sat</span></div>
+                      <div style="--bar:75%"><i></i><span>Sun</span></div>
+                    </div>
+                  </div>
+                  <span class="selection-outline"></span>
+                  <span class="selection-cursor"></span>
+                </div>
+              </div>
+            </div>
+            <div class="hud analysis-hud stateful-hud">
+              <div class="hud-pane" data-phase="compose">
+                <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
+                <div class="hud-editor"><span class="typed-question">Why did conversion dip on Friday?</span></div>
+                <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized demo-press">Analyze</span></div>
+              </div>
+              <div class="hud-pane" data-phase="working">
+                <div class="hud-header"><strong>Analyzing with Codex…</strong><span class="hud-button">Cancel</span><span class="hud-close"></span></div>
+              </div>
+              <div class="hud-pane" data-phase="result">
+                <div class="hud-header"><strong>Analysis</strong><span class="hud-button">Copy</span><span class="hud-close"></span></div>
+                <div class="hud-result">
+                  <div class="result-request">Why did conversion dip on Friday?</div>
+                  <p>Conversion fell to <strong>2.4%</strong> on Friday, down 0.8 percentage points from Thursday. Check traffic sources and checkout errors.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-caption-label">Analysis<span class="caption-divider"></span>Sample data</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Answer based on the chart</span>
+            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the analysis demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+            <span class="sr-only">The example asks why conversion dipped on Friday. The reply identifies a drop to 2.4%, down 0.8 percentage points from Thursday, and suggests checking traffic sources and checkout errors.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="follow-up" class="chapter">
+      <div class="shell split-chapter">
+        <div class="chapter-copy">
+          <h2>Add another screenshot</h2>
+          <p>Follow up with another question, a fresh screenshot, or both in the same conversation.</p>
+        </div>
+        <figure class="demo" data-demo="follow-up" data-step="answer" aria-label="Follow-up screenshot demo">
+          <div class="scene follow-up-scene" aria-hidden="true">
+            <div class="data-window funnel-window">
+              <div class="window-bar"><span class="traffic-lights"><i></i><i></i><i></i></span><span>Store dashboard</span></div>
+              <div class="funnel-content">
+                <div class="metric-heading"><strong>Checkout funnel</strong><span>Friday</span></div>
+                <div class="funnel-region">
+                  <div class="funnel-row" style="--fill:100%"><span>Started checkout</span><strong>100%</strong><i></i></div>
+                  <div class="funnel-row" style="--fill:91%"><span>Entered details</span><strong>91%</strong><i></i></div>
+                  <div class="funnel-row" style="--fill:73%"><span>Completed payment</span><strong>73%</strong><i></i></div>
+                  <span class="selection-outline"></span>
+                  <span class="selection-cursor"></span>
+                </div>
+              </div>
+            </div>
+            <div class="hud follow-up-hud">
+              <div class="hud-header"><strong>Analysis</strong><span class="hud-button">Copy</span><span class="hud-button open-codex">Open in Codex</span><span class="hud-close"></span></div>
+              <div class="hud-result conversation-feed">
+                <div class="result-request first-request">Why did conversion dip on Friday?</div>
+                <p class="first-answer">Friday dipped to 2.4%. Check where shoppers left the checkout.</p>
+                <div class="result-request second-request">
+                  <div class="funnel-thumbnail"><i></i><i></i><i></i></div>
+                  Where did most shoppers drop off?
+                </div>
+                <p class="follow-up-working"><span></span>Codex is replying…</p>
+                <p class="second-answer">The biggest drop was at payment, <strong>from 91% to 73%</strong>.</p>
+              </div>
+              <div class="attachment"><div class="funnel-thumbnail"><i></i><i></i><i></i></div><span>Screenshot attached</span><span class="hud-button">Remove</span></div>
+              <div class="hud-editor follow-up-editor"><span class="follow-up-hint">Continue this conversation</span><span class="follow-up-question">Where did most shoppers drop off?</span></div>
+              <div class="hud-actions follow-up-actions"><span class="hud-button attach-button">Capture</span><span class="hud-button emphasized send-button">Send</span></div>
+            </div>
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-caption-label">Follow-up<span class="caption-divider"></span>Sample chat</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Reply in the same conversation</span>
+            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the follow-up demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+            <span class="sr-only">The user adds a checkout funnel screenshot and asks where most shoppers dropped off. The reply identifies payment as the largest drop, from 91% to 73%.</span>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="history" class="chapter history-chapter">
+      <div class="shell wide-chapter">
+        <div class="chapter-copy">
+          <h2>Revisit a capture</h2>
+          <p>Reopen a record in local history to see the screenshot, your question, and the reply together.</p>
+        </div>
+        <figure class="demo" data-demo="history" data-step="analysis" aria-label="Local history demo">
+          <div class="scene history-scene">
+            <div class="native-window history-window">
+              <div class="window-bar"><span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>FrameLens History</span></div>
+              <div class="native-body history-body">
+                <div class="native-sidebar history-sidebar" role="group" aria-label="Select an example request">
+                  <button class="history-row" type="button" data-record="followup" aria-pressed="false" disabled>
+                    <span class="row-icon icon-message" aria-hidden="true"></span><span><strong>Follow-up</strong><small>9:43 AM</small></span><small class="record-state">Completed</small>
+                  </button>
+                  <button class="history-row" type="button" data-record="analysis" aria-pressed="true" disabled>
+                    <span class="row-icon icon-chart" aria-hidden="true"></span><span><strong>Analyze</strong><small>9:42 AM</small></span><small class="record-state">Completed</small>
+                  </button>
+                  <button class="history-row" type="button" data-record="translation" aria-pressed="false" disabled>
+                    <span class="row-icon icon-translate" aria-hidden="true">A</span><span><strong>Translate</strong><small>9:41 AM</small></span><small class="record-state">Completed</small>
+                  </button>
+                </div>
+                <div class="history-panels">
+                  <div class="history-detail" data-record-panel="analysis">
+                    <div class="record-heading"><div><h3>Analysis</h3><p>Codex · Completed</p></div></div>
+                    <div class="record-answer">Conversion fell to 2.4% on Friday, down 0.8 percentage points from Thursday. Check traffic sources and checkout errors.</div>
+                    <div class="record-fields">
+                      <div><span>Screenshot</span><div class="record-image record-chart" role="img" aria-label="Bar chart of checkout conversion over seven days"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+                      <div><span>Additional context</span><p>Why did conversion dip on Friday?</p></div>
+                    </div>
+                  </div>
+                  <div class="history-detail" data-record-panel="translation" hidden>
+                    <div class="record-heading"><div><h3>Translation</h3><p>Codex · Completed</p></div></div>
+                    <div class="record-answer">On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.</div>
+                    <div class="record-fields">
+                      <div><span>Screenshot</span><p class="record-snippet" lang="ja">朝の八方池では、風が止むと水面に白馬の山並みが映ります。</p></div>
+                      <div><span>Additional context</span><p>Translate to English.</p></div>
+                    </div>
+                  </div>
+                  <div class="history-detail" data-record-panel="followup" hidden>
+                    <div class="record-heading"><div><h3>Conversation</h3><p>Codex · Completed</p></div></div>
+                    <div class="record-answer">The biggest drop was at payment, from 91% to 73%.</div>
+                    <div class="record-fields">
+                      <div><span>Screenshot</span><div class="record-image record-funnel" role="img" aria-label="Checkout funnel bar chart"><i></i><i></i><i></i></div></div>
+                      <div><span>Additional context</span><p>Where did most shoppers drop off?</p></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-caption-label">History<span class="caption-divider"></span>Interactive</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Review a past analysis</span>
+            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the history demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="agent" class="chapter agent-chapter">
+      <div class="shell split-chapter reverse-chapter">
+        <div class="chapter-copy">
+          <h2>Choose your agent</h2>
+          <p>Use Codex, Claude, Gemini, or an OpenAI-compatible Chat Completions API.</p>
+        </div>
+        <figure class="demo" data-demo="agent" data-step="codex" aria-label="Agent settings demo">
+          <div class="scene agent-scene">
+            <div class="native-window settings-window">
+              <div class="window-bar"><span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>FrameLens Settings</span></div>
+              <div class="native-body settings-body">
+                <div class="native-sidebar settings-sidebar" aria-hidden="true">
+                  <span class="sidebar-current"><span class="row-icon icon-agent"></span>Agent</span>
+                  <span><span class="finder-icon"></span>Screen Capture</span>
+                </div>
+                <div class="settings-detail">
+                  <h3>Agent</h3>
+                  <div class="settings-group">
+                    <div class="settings-row">
+                      <label for="provider">Active agent</label>
+                      <span class="select-wrap"><select id="provider" data-provider disabled>
+                        <option value="codex">Codex</option>
+                        <option value="claude">Claude</option>
+                        <option value="gemini">Gemini</option>
+                        <option value="customAPI">Custom API</option>
+                      </select></span>
+                    </div>
+                  </div>
+                  <div class="settings-group provider-details" data-provider-detail="cli">
+                    <div class="settings-row"><strong>Connection status</strong><span>Connected</span></div>
+                    <div class="settings-actions" aria-hidden="true"><span>Choose CLI…</span><span>Connect</span></div>
+                  </div>
+                  <div class="settings-group provider-details" data-provider-detail="api" hidden>
+                    <div class="settings-row"><strong>Connection status</strong><span>Settings saved</span></div>
+                    <div class="settings-row api-address"><strong>API URL</strong><span class="settings-value">https://example.com/v1</span></div>
+                    <div class="settings-row"><strong>Model ID</strong><span class="settings-value" data-model>vision-model</span></div>
+                    <div class="settings-row"><strong>API key</strong><span>Saved in Keychain</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption class="demo-caption">
+            <span class="demo-caption-label">Agents<span class="caption-divider"></span>Interactive</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Codex CLI</span>
+            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the agent settings demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="closing shell" aria-labelledby="closing-title">
+      <span class="lens-mark closing-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <h2 id="closing-title">FrameLens for macOS</h2>
+      <a class="button button-primary" href="#capture" data-replay-all><i class="play-mark" aria-hidden="true"></i>Replay all demos</a>
+    </section>
+  </main>
+
+  <footer class="site-footer shell">
+    <a class="wordmark" href="#top"><span class="finder-icon" aria-hidden="true"></span>FrameLens</a>
+    <a href="#top">Back to top</a>
+  </footer>
+</body>
+</html>
