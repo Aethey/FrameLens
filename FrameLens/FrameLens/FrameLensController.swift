@@ -51,7 +51,11 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     private(set) var shortcutIssue: String?
     private(set) var historyStore: HistoryStore?
     private(set) var historyIssue: String?
+    private(set) var historyExportIssue: String?
+    private(set) var isExportingHistory = false
     var settingsPane: SettingsPane = .agent
+
+    var historyStorageDirectory: URL { log.directory.deletingLastPathComponent() }
 
     @ObservationIgnored private let log = DebugLog()
     @ObservationIgnored private let hotkey = GlobalShortcut()
@@ -66,9 +70,11 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     @ObservationIgnored private var card: CaptureCardState?
     @ObservationIgnored private var cardWindow: CaptureCardWindow?
     @ObservationIgnored private var captureWork: CaptureWork?
+    @ObservationIgnored private var selectionRemovalTask: Task<Void, Never>?
     @ObservationIgnored private var recordingWork: RecordingWork?
     @ObservationIgnored private var recordingObservers: [any NSObjectProtocol] = []
     @ObservationIgnored private var requests: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var historyExportTask: Task<Void, Never>?
     @ObservationIgnored private var shortcutHeld = false
     @ObservationIgnored private var selectionUsesShortcut = false
     @ObservationIgnored private var requestedScreenPermission = false
@@ -113,6 +119,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         if terminating { return .terminateLater }
         let pending = Array(requests.values) + (agents.connectionTask.map { [$0] } ?? [])
             + (recordingWork.map { [$0.task] } ?? [])
+            + (historyExportTask.map { [$0] } ?? [])
         terminating = true
         stopSelection(reason: "app_quit", restoreCard: false)
         interruptRecording(reason: "app_quit")
@@ -135,6 +142,15 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         hotkey.stop()
         for observer in recordingObservers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
         log.info("app.stopped")
+    }
+
+    func setInterfaceLanguage(_ language: AppLanguage) {
+        guard AppLocalization.shared.language != language else { return }
+        AppLocalization.shared.select(language)
+        settingsWindow?.title = L10n.settingsWindow
+        historyWindow?.title = L10n.historyWindow
+        installMenu()
+        log.info("app.language_changed", details: "language=\(language.rawValue)")
     }
 
     func setShortcut(_ value: CaptureShortcut) {
@@ -178,7 +194,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             return
         }
         do {
-            let store = try HistoryStore(log: log)
+            let store = try HistoryStore(directory: historyStorageDirectory, log: log)
             let interrupted = try store.recoverInterrupted { discardRecordingFrames(for: $0) }
             historyStore = store
             historyIssue = nil
@@ -189,6 +205,54 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         } catch {
             historyIssue = L10n.historyDatabaseDetails
             log.error("history.open_failed", details: DebugLog.code(for: error))
+        }
+    }
+
+    func showHistoryStorage() {
+        historyExportIssue = NSWorkspace.shared.open(historyStorageDirectory) ? nil : L10n.settingsStorageOpenFailed
+    }
+
+    func chooseHistoryExportFolder() {
+        guard !isExportingHistory, !terminating, let settingsWindow else { return }
+        historyExportIssue = nil
+        prepareHistory()
+        guard let historyStore else {
+            historyExportIssue = historyIssue ?? L10n.historyDatabaseError
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.message = L10n.historyExportChooseFolder
+        panel.prompt = L10n.historyExport
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        isExportingHistory = true
+        panel.beginSheetModal(for: settingsWindow) { [weak self] response in
+            guard let self else { return }
+            guard response == .OK, !self.terminating, let directory = panel.url else {
+                self.isExportingHistory = false
+                return
+            }
+            self.historyExportTask = Task { [weak self] in
+                guard let self else { return }
+                defer {
+                    self.historyExportTask = nil
+                    self.isExportingHistory = false
+                }
+                do {
+                    let exported = try await historyStore.export(to: directory)
+                    if !self.terminating { NSWorkspace.shared.activateFileViewerSelecting([exported]) }
+                } catch is CancellationError {
+                    return
+                } catch HistoryExportError.empty {
+                    self.historyExportIssue = L10n.historyEmpty
+                } catch {
+                    self.historyExportIssue = L10n.historyExportFailed(error.localizedDescription)
+                    self.log.error("history.export_failed", details: DebugLog.code(for: error))
+                }
+            }
         }
     }
 
@@ -282,9 +346,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     func openHistoryAgentSettings() { showSettings(.agent) }
 
     private func installMenu() {
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: L10n.appName)
-        item.button?.toolTip = L10n.appName
+        let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()
         captureMenuItem = add(L10n.captureRegion, symbol: "viewfinder", action: #selector(captureFromMenu), to: menu)
         recordingMenuItem = add(L10n.recordingRegion, symbol: "record.circle", action: #selector(recordFromMenu), to: menu)
@@ -295,6 +357,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         add(L10n.menuQuit, symbol: "power", action: #selector(quit), key: "q", to: menu)
         item.menu = menu
         statusItem = item
+        updateRecordingMenu()
     }
 
     @discardableResult
@@ -413,9 +476,20 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     private func makeWindow<Content: View>(
         title: String, size: CGSize, minimum: CGSize, root: Content
     ) -> NSWindow {
-        let window = NSWindow(contentViewController: NSHostingController(rootView: root))
+        let content = root
+            .background {
+                WindowGlassBackdrop()
+                    .ignoresSafeArea(.container, edges: .top)
+            }
+            .environment(\.colorScheme, .dark)
+            .frameLensLocale()
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
         window.title = title
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -450,7 +524,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     private func beginSelection(
         usesShortcut: Bool, attachingTo target: CaptureCardState? = nil, recording: Bool = false
     ) {
-        guard selection == nil, captureWork == nil, recordingWork == nil,
+        guard selection == nil, captureWork == nil, selectionRemovalTask == nil, recordingWork == nil,
               !terminating, card?.openingCodex != true else { return }
         if let target {
             guard card === target, !target.turns.isEmpty, !target.chatControlsDisabled else { return }
@@ -499,7 +573,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         guard let card else { return nil }
         if !card.chatControlsDisabled {
             if !card.turns.isEmpty { return .attachment(card) }
-            if card.image != nil { return .addition(card) }
+            if card.nextSelectionNumber > 1 { return .addition(card) }
         }
         return .replacement(card)
     }
@@ -686,10 +760,11 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         let id = UUID()
         let capture = self.capture
         let region = lasso.region
-        let (previous, firstNumber): (CapturedImage?, Int) = switch destination {
-        case .addition(let card): (card.image, 1)
+        let (previous, number): (CapturedImage?, Int) = switch destination {
+        case .initial(let card): (nil, card.nextSelectionNumber)
+        case .addition(let card): (card.image, card.nextSelectionNumber)
         case .attachment(let card): (card.attachment, card.nextSelectionNumber)
-        case .initial, .replacement: (nil, 1)
+        case .replacement: (nil, 1)
         }
         log.info(
             "capture.started",
@@ -697,7 +772,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         )
         let task = Task { [weak self] in
             do {
-                let image = try await capture.image(in: lasso, addingTo: previous, startingAt: firstNumber)
+                let image = try await capture.image(in: lasso, addingTo: previous, number: number)
                 try Task.checkCancellation()
                 self?.finishCapture(id, region: region, result: .success(image))
             } catch {
@@ -725,21 +800,21 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             )
             switch work.destination {
             case .initial:
-                target.image = image
+                target.setDraftScreenshot(image)
                 show(.ready, in: target)
             case .addition:
-                target.image = image
+                target.setDraftScreenshot(image)
                 target.chatIssue = nil
                 target.phase = .ready
                 cardWindow?.restoreAfterSelection()
             case .attachment:
-                target.attachment = image
+                target.setDraftScreenshot(image, isFollowUp: true)
                 target.chatIssue = nil
                 cardWindow?.restoreAfterSelection()
             case .replacement:
                 dismissCard()
                 let newCard = CaptureCardState(region: region)
-                newCard.image = image
+                newCard.setDraftScreenshot(image)
                 newCard.phase = .ready
                 presentCard(newCard)
             }
@@ -749,6 +824,49 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             let message = granted ? (error as? ScreenCaptureError)?.localizedDescription ?? L10n.captureFailed
                 : L10n.capturePermissionRequired
             showCaptureFailure(message, for: work.destination, recovery: granted ? work.destination.recovery : .permission)
+        }
+    }
+
+    private func removeDraftSelections(_ numbers: Set<Int>, from card: CaptureCardState, isFollowUp: Bool) {
+        guard self.card === card, isFollowUp == !card.turns.isEmpty,
+              selection == nil, captureWork == nil, selectionRemovalTask == nil, !terminating, !card.chatControlsDisabled,
+              let previous = isFollowUp ? card.attachment : card.image else { return }
+        let removed = numbers.intersection(previous.selections.map(\.number))
+        guard !removed.isEmpty else { return }
+
+        let identifiers = removed.sorted().map(String.init).joined(separator: ",")
+        let context = "capture=\(card.captureID) selections=\(identifiers)"
+        log.info("selection.remove_started", details: context)
+        card.removingSelections = true
+        let capture = self.capture
+        selectionRemovalTask = Task { [weak self, weak card] in
+            guard let self, let card else { return }
+            defer {
+                if self.card === card {
+                    card.removingSelections = false
+                    self.selectionRemovalTask = nil
+                }
+            }
+
+            do {
+                let image = try await capture.removingSelections(removed, from: previous)
+                try Task.checkCancellation()
+                guard self.card === card, !self.terminating else { return }
+                card.setDraftScreenshot(image, isFollowUp: isFollowUp)
+                card.chatIssue = nil
+                self.cardWindow?.closeScreenshotPreview()
+                self.cardWindow?.place()
+                self.log.info("selection.remove_completed", details: "\(context) remaining=\(image?.selections.count ?? 0)")
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    self.log.info("selection.remove_cancelled", details: context)
+                    return
+                }
+                self.log.error("selection.remove_failed", details: "\(context) error=\(DebugLog.code(for: error))")
+                guard self.card === card, !self.terminating else { return }
+                card.chatIssue = .init(message: L10n.captureRemoveSelectionFailed)
+                self.cardWindow?.place()
+            }
         }
     }
 
@@ -791,6 +909,10 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             onAttach: { [weak self, weak card] in
                 guard let card else { return }
                 self?.beginSelection(usesShortcut: false, attachingTo: card)
+            },
+            onRemoveSelections: { [weak self, weak card] numbers, isFollowUp in
+                guard let card else { return }
+                self?.removeDraftSelections(numbers, from: card, isFollowUp: isFollowUp)
             },
             onPreviewScreenshot: { [weak self, weak card] image in
                 guard let self, let card, self.card === card else { return }
@@ -858,6 +980,8 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     }
 
     private func dismissCard() {
+        selectionRemovalTask?.cancel()
+        selectionRemovalTask = nil
         if let work = captureWork {
             captureWork = nil
             work.task.cancel()
@@ -981,7 +1105,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
                     input.referencedSelections = []
                     card.turns.append(ChatTurn(id: requestID, input: input, answer: reply.text))
                     card.followUp = ""
-                    card.attachment = nil
+                    card.setDraftScreenshot(nil, isFollowUp: true)
                     self.show(.result, in: card)
                 }
             } catch {

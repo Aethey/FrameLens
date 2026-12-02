@@ -85,7 +85,7 @@ def generate(catalogs):
     swift.extend([
         "",
         "    private static func text(_ key: String) -> String {",
-        '        Bundle.main.localizedString(forKey: key, value: nil, table: "Localizable")',
+        "        AppLocalization.shared.text(key)",
         "    }",
         "}",
         "",
@@ -100,8 +100,18 @@ def main():
         raise SystemExit(f"Localization generation failed: {error}") from error
 
     app = ROOT / "FrameLens"
-    (app / "Localizable.xcstrings").write_text(
-        json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    catalog_path = app / "Localizable.xcstrings"
+    strings = catalog["strings"]
+    if catalog_path.exists():
+        # Preserve entries Xcode extracts from SwiftUI outside the ARB catalogs.
+        previous = json.loads(catalog_path.read_text(encoding="utf-8"))
+        for key, entry in previous.get("strings", {}).items():
+            if entry.get("extractionState") != "manual":
+                strings.setdefault(key, entry)
+    catalog["strings"] = {key: strings[key] for key in sorted(strings, key=str.casefold)}
+    catalog_path.write_text(
+        json.dumps(catalog, ensure_ascii=False, indent=2, separators=(",", " : ")),
+        encoding="utf-8",
     )
     (app / "L10n.swift").write_text(swift, encoding="utf-8")
 

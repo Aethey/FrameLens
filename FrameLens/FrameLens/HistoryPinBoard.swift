@@ -26,7 +26,7 @@ struct HistoryPinBoard: View {
         .frame(maxHeight: .infinity)
         .background {
             LinearGradient(
-                colors: [Color.primary.opacity(0.035), Color.primary.opacity(0.018)],
+                colors: [WindowGlass.panel, WindowGlass.background.opacity(0.48)],
                 startPoint: .topLeading, endPoint: .bottomTrailing
             )
         }
@@ -36,11 +36,12 @@ struct HistoryPinBoard: View {
         HStack(spacing: 6) {
             Text(L10n.historyBoardTitle)
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(WindowGlass.highlight)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 4)
             Text(captures.reduce(0) { $0 + $1.pins.count }, format: .number)
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WindowGlass.muted)
         }
         .padding(.horizontal, 16)
         .frame(height: 44)
@@ -51,7 +52,7 @@ struct HistoryPinBoard: View {
             if captures.count > 1 {
                 Text(L10n.historyCaptureTurn(capture.turn.formatted()))
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
                     .accessibilityAddTraits(.isHeader)
             }
             LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
@@ -81,7 +82,7 @@ private struct HistoryPinnedPhoto: View {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 8, weight: .semibold))
                         .rotationEffect(.degrees(28))
-                        .foregroundStyle(Color(red: 0.67, green: 0.43, blue: 0.29))
+                        .foregroundStyle(WindowGlass.highlight)
                     Text(pin.label)
                         .font(.caption2.weight(.medium).monospacedDigit())
                         .lineLimit(1)
@@ -89,7 +90,7 @@ private struct HistoryPinnedPhoto: View {
                     if isHovered {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(WindowGlass.highlight)
                             .accessibilityHidden(true)
                     }
                 }
@@ -98,17 +99,16 @@ private struct HistoryPinnedPhoto: View {
             .padding(5)
             .background {
                 RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(nsColor: .textBackgroundColor))
-                    .shadow(color: .black.opacity(isHovered ? 0.14 : 0.08), radius: isHovered ? 5 : 2, x: 0, y: 2)
+                    .fill(WindowGlass.finish)
+                    .shadow(color: .black.opacity(isHovered ? 0.36 : 0.24), radius: isHovered ? 5 : 3, x: 0, y: 2)
             }
             .overlay {
-                if isFocused || isHovered {
-                    RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(
-                            isFocused ? Color.accentColor.opacity(0.65) : Color.primary.opacity(0.11),
-                            lineWidth: 1
-                        )
-                }
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(
+                        isFocused ? WindowGlass.highlight.opacity(0.73) : (isHovered ? WindowGlass.highlight.opacity(0.38) : WindowGlass.edge),
+                        lineWidth: 0.75
+                    )
+                    .allowsHitTesting(false)
             }
             .contentShape(Rectangle())
         }
@@ -129,7 +129,7 @@ struct HistoryThumbnail: View {
 
     var body: some View {
         ZStack {
-            Color.primary.opacity(0.045)
+            WindowGlass.background.opacity(0.72)
             if let thumbnail {
                 Image(decorative: thumbnail, scale: 1, orientation: .up)
                     .resizable()
@@ -138,7 +138,7 @@ struct HistoryThumbnail: View {
             } else {
                 Image(systemName: fallbackSymbol)
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
             }
         }
         .accessibilityHidden(true)
@@ -175,7 +175,8 @@ struct HistoryScreenshotPreview: View {
             image
         }
         .padding(16)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(WindowGlass.finish)
+        .background(WindowGlass.background)
     }
 
     private var heading: some View {
@@ -185,15 +186,13 @@ struct HistoryScreenshotPreview: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(L10n.historyFocusSelection, action: onAsk)
-                .controlSize(.small)
+                .buttonStyle(CaptureGlassButtonStyle())
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 24, height: 24)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(CaptureGlassButtonStyle(compact: true))
             .keyboardShortcut(.cancelAction)
             .help(L10n.captureClose)
             .accessibilityLabel(Text(L10n.captureClose))
@@ -202,7 +201,7 @@ struct HistoryScreenshotPreview: View {
 
     private var image: some View {
         ZStack {
-            Color(white: 0.14)
+            Color(white: 0.10)
             if let image = NSImage(data: pin.png) {
                 Image(nsImage: image)
                     .resizable()
@@ -216,5 +215,10 @@ struct HistoryScreenshotPreview: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(.rect(cornerRadius: 9))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(WindowGlass.rim, lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
     }
 }

@@ -46,15 +46,17 @@ final class CaptureCardState {
     let captureID = UUID()
     let recording: RecordedClip?
     let player: AVPlayer?
-    var image: CapturedImage?
+    private(set) var image: CapturedImage?
     var phase: Phase = .capturing
     var note = ""
     var turns: [ChatTurn] = []
     var followUp = ""
-    var attachment: CapturedImage?
+    private(set) var attachment: CapturedImage?
     var chatIssue: Issue?
     var openingCodex = false
+    var removingSelections = false
     var preparingRecordingFrames = false
+    @ObservationIgnored private(set) var nextSelectionNumber = 1
     @ObservationIgnored var route: CaptureChatRoute?
     @ObservationIgnored var codexThreadID: String?
     @ObservationIgnored var importedThreadID: String?
@@ -64,7 +66,7 @@ final class CaptureCardState {
         if !turns.isEmpty { return CGSize(width: 440, height: 476) }
         let height: CGFloat = switch phase {
         case .capturing, .working: 62
-        case .ready, .result: 224
+        case .ready, .result: image == nil ? 158 : 224
         case .failure: 132
         }
         return CGSize(width: captureCardWidth, height: height + (chatIssue == nil ? 0 : 54))
@@ -72,20 +74,26 @@ final class CaptureCardState {
 
     var hasMedia: Bool { image != nil || recording != nil }
 
-    var nextSelectionNumber: Int {
-        let lastCapture = turns.last { !$0.input.selections.isEmpty }
-        return (lastCapture?.input.selections.last?.number ?? 0) + 1
-    }
-
     var chatControlsDisabled: Bool {
         if case .working = phase { return true }
-        return openingCodex
+        return openingCodex || removingSelections
     }
 
     init(region: CaptureRegion, recording: RecordedClip? = nil) {
         self.region = region
         self.recording = recording
         player = recording.map { AVPlayer(url: $0.url) }
+    }
+
+    func setDraftScreenshot(_ screenshot: CapturedImage?, isFollowUp: Bool = false) {
+        if let number = screenshot?.selections.last?.number {
+            nextSelectionNumber = max(nextSelectionNumber, number + 1)
+        }
+        if isFollowUp {
+            attachment = screenshot
+        } else {
+            image = screenshot
+        }
     }
 }
 
@@ -135,7 +143,7 @@ final class CaptureCardWindow: NSObject, NSWindowDelegate {
         material.layer?.cornerCurve = .continuous
         material.layer?.masksToBounds = true
 
-        let hosting = ClickableHostingView(rootView: view)
+        let hosting = ClickableHostingView(rootView: view.frameLensLocale())
         hosting.sizingOptions = []
         hosting.frame = material.bounds
         hosting.autoresizingMask = [.width, .height]
@@ -225,7 +233,7 @@ final class CaptureCardWindow: NSObject, NSWindowDelegate {
         preview.appearance = panel.appearance
         preview.delegate = self
         preview.onEscape = close
-        let hosting = ClickableHostingView(rootView: CaptureScreenshotViewer(image: image, onClose: close))
+        let hosting = ClickableHostingView(rootView: CaptureScreenshotViewer(image: image, onClose: close).frameLensLocale())
         hosting.sizingOptions = []
         preview.contentView = hosting
         screenshotPanel = preview
@@ -286,6 +294,7 @@ struct CaptureCardView: View {
     let onClose: () -> Void
     let onCancel: (UUID) -> Void
     let onAttach: () -> Void
+    let onRemoveSelections: (Set<Int>, Bool) -> Void
     let onPreviewScreenshot: (NSImage) -> Void
     let onOpenCodex: () -> Void
     let pendingHistoryWrite: (UUID) -> Bool
@@ -368,17 +377,26 @@ struct CaptureCardView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
             header(L10n.captureNoteTitle) {}
-            editor($card.note, hint: L10n.captureNoteHint, label: L10n.captureNoteAccessibility)
+            editor(
+                $card.note, hint: L10n.captureNoteHint, label: L10n.captureNoteAccessibility,
+                editable: !card.chatControlsDisabled
+            )
             notice
 
             HStack(spacing: 8) {
+                if card.image == nil {
+                    actionButton(L10n.chatAttachScreenshot, action: onReselect)
+                        .disabled(card.chatControlsDisabled)
+                }
                 Spacer()
                 actionButton(ScreenshotAction.translate.title) {
                     onRun(.translate)
                 }
+                .disabled(card.image == nil || card.chatControlsDisabled)
                 actionButton(L10n.chatSend, emphasized: true) {
                     onRun(.analyze)
                 }
+                .disabled(card.image == nil || card.chatControlsDisabled)
             }
         }
     }
@@ -400,7 +418,7 @@ struct CaptureCardView: View {
             header(card.turns.isEmpty ? L10n.recordingPreview : L10n.recordingAnalysis) {
                 conversationActions
             }
-            RecordingPlayback(player: player)
+            RecordingPlayback(player: player, label: L10n.recordingPreview)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 68, maxHeight: .infinity)
                 .background(.black, in: RoundedRectangle(cornerRadius: 10))
@@ -519,11 +537,14 @@ struct CaptureCardView: View {
         let capture = isFollowUp ? card.attachment : card.image
         let selections = capture?.selections ?? []
         let references = NumberedSelection.referenceIndex(for: card.turns.flatMap { $0.input.selections } + selections)
-        let onRemoveSelections: (() -> Void)? = isFollowUp ? { card.attachment = nil } : nil
+        let onRemoveAllSelections: (() -> Void)? = isFollowUp
+            ? { onRemoveSelections(Set(selections.map(\.number)), true) }
+            : nil
         return CaptureMessageEditor(
             text: text, hint: hint, label: label, editable: editable, isFollowUp: isFollowUp,
             selections: selections, references: references, onPreviewScreenshot: onPreviewScreenshot,
-            onAddSelection: isFollowUp ? onAttach : onReselect, onRemoveSelections: onRemoveSelections
+            onAddSelection: isFollowUp ? onAttach : onReselect,
+            onRemoveSelection: { onRemoveSelections([$0], isFollowUp) }, onRemoveAllSelections: onRemoveAllSelections
         )
     }
 
@@ -572,6 +593,7 @@ struct CaptureCardView: View {
 
 private struct RecordingPlayback: NSViewRepresentable {
     let player: AVPlayer
+    let label: String
 
     func makeNSView(context: Context) -> AVPlayerView {
         let view = ClickablePlayerView()
@@ -579,12 +601,13 @@ private struct RecordingPlayback: NSViewRepresentable {
         view.controlsStyle = .inline
         view.videoGravity = .resizeAspect
         view.showsSharingServiceButton = false
-        view.setAccessibilityLabel(L10n.recordingPreview)
+        view.setAccessibilityLabel(label)
         return view
     }
 
     func updateNSView(_ view: AVPlayerView, context: Context) {
         if view.player !== player { view.player = player }
+        view.setAccessibilityLabel(label)
     }
 }
 
@@ -717,7 +740,7 @@ private struct CaptureCloseButton: View {
     }
 }
 
-private struct CaptureGlassButtonStyle: ButtonStyle {
+struct CaptureGlassButtonStyle: ButtonStyle {
     var emphasized = false
     var compact = false
 
@@ -863,7 +886,8 @@ private struct CaptureMessageEditor: View {
     let references: [Int: NumberedSelection]
     let onPreviewScreenshot: (NSImage) -> Void
     let onAddSelection: () -> Void
-    let onRemoveSelections: (() -> Void)?
+    let onRemoveSelection: (Int) -> Void
+    let onRemoveAllSelections: (() -> Void)?
     @State private var mentions = CaptureNoteMentions()
 
     var body: some View {
@@ -874,15 +898,18 @@ private struct CaptureMessageEditor: View {
                     if !choices.isEmpty {
                         NumberedSelectionRow(selections: choices, action: .choose { _ = mentions.choose($0) })
                     } else {
-                        NumberedSelectionRow(selections: selections, action: .preview(onPreviewScreenshot))
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel(Text(isFollowUp ? L10n.chatAttachment : L10n.captureSelectionPreview))
+                        NumberedSelectionRow(
+                            selections: selections, action: .preview(onPreviewScreenshot),
+                            onRemove: editable ? onRemoveSelection : nil
+                        )
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel(Text(isFollowUp ? L10n.chatAttachment : L10n.captureSelectionPreview))
                     }
                     if !selections.isEmpty {
                         VStack(alignment: .trailing, spacing: 5) {
                             Button(L10n.captureAddSelection, action: onAddSelection)
-                            if let onRemoveSelections {
-                                Button(L10n.chatRemoveScreenshot, action: onRemoveSelections)
+                            if let onRemoveAllSelections {
+                                Button(L10n.chatRemoveScreenshot, action: onRemoveAllSelections)
                             }
                         }
                         .buttonStyle(CaptureGlassButtonStyle())
@@ -1011,6 +1038,7 @@ private struct CaptureNoteEditor: NSViewRepresentable {
         context.coordinator.text = $text
         mentions.references = references
         if let editor = view.documentView as? NSTextView {
+            editor.setAccessibilityLabel(label)
             if editor.isEditable != editable { editor.isEditable = editable }
             if editor.string != text, !editor.hasMarkedText() {
                 context.coordinator.applyingExternalText = true

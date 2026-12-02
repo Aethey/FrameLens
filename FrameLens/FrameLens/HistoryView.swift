@@ -16,9 +16,9 @@ struct HistoryWindowContent: View {
                 Text(controller.historyIssue ?? L10n.historyDatabaseError)
             } actions: {
                 Button(L10n.retry) { controller.prepareHistory() }
+                    .buttonStyle(CaptureGlassButtonStyle())
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .windowBackgroundColor))
         }
     }
 }
@@ -26,6 +26,8 @@ struct HistoryWindowContent: View {
 private struct HistoryRecordsView: View {
     @Query(sort: \AnalysisRecord.createdAt) private var records: [AnalysisRecord]
     @State private var conversationID: UUID?
+    @State private var initialRecordID: UUID?
+    @State private var selectedDay: Date?
     @State private var drafts: [UUID: String] = [:]
     let store: HistoryStore
     let controller: FrameLensController
@@ -35,13 +37,18 @@ private struct HistoryRecordsView: View {
         if let conversationID, let conversation = conversations.first(where: { $0.id == conversationID }) {
             HistoryConversationView(
                 conversation: conversation, captures: conversation.captures, draft: draft(for: conversationID),
-                store: store, controller: controller, onBack: { self.conversationID = nil }
+                initialRecordID: initialRecordID, store: store, controller: controller,
+                onBack: { self.conversationID = nil }
             )
             .id(conversationID)
         } else {
             HistoryConversationList(
-                conversations: conversations, store: store,
-                onOpen: { conversationID = $0 }, openSettings: controller.openHistoryAgentSettings
+                conversations: conversations, selectedDay: $selectedDay, store: store,
+                onOpen: { id, recordID in
+                    initialRecordID = recordID
+                    conversationID = id
+                },
+                openSettings: controller.openHistoryAgentSettings
             )
         }
     }
@@ -52,28 +59,43 @@ private struct HistoryRecordsView: View {
 }
 
 private struct HistoryConversationList: View {
+    private struct Activity: Identifiable {
+        let conversation: HistoryConversation
+        let record: AnalysisRecord
+        var id: UUID { conversation.id }
+    }
+
     let conversations: [HistoryConversation]
+    @Binding var selectedDay: Date?
     let store: HistoryStore
-    let onOpen: (UUID) -> Void
+    let onOpen: (UUID, UUID?) -> Void
     let openSettings: () -> Void
 
+    @State private var calendarIsOpen = false
+    private let calendar = Calendar.autoupdatingCurrent
+
     var body: some View {
+        let byDay = activitiesByDay
+        let isFiltered = selectedDay != nil
         VStack(spacing: 0) {
             heading
-            Divider()
+            Divider().overlay(WindowGlass.edge)
 
-            if conversations.isEmpty {
+            if byDay.isEmpty {
                 ContentUnavailableView {
-                    Label(L10n.historyEmpty, systemImage: "clock.arrow.circlepath")
+                    Label(
+                        isFiltered ? L10n.historyCalendarEmptyDay : L10n.historyEmpty,
+                        systemImage: isFiltered ? "calendar" : "clock.arrow.circlepath"
+                    )
                 } description: {
-                    Text(L10n.historyEmptyDescription)
+                    if !isFiltered { Text(L10n.historyEmptyDescription) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                daySections
+                daySections(byDay)
+                    .id(selectedDay)
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
     }
 
     private var heading: some View {
@@ -82,22 +104,76 @@ private struct HistoryConversationList: View {
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
+            calendarControls
             HistoryAgentSettingsButton(action: openSettings)
         }
         .frame(maxWidth: 740)
         .padding(.horizontal, 27)
         .frame(maxWidth: .infinity)
         .frame(height: 58)
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
-    private var daySections: some View {
-        let calendar = Calendar.autoupdatingCurrent
-        let byDay = Dictionary(grouping: conversations) { calendar.startOfDay(for: $0.last.createdAt) }
-        return ScrollView {
+    private var calendarControls: some View {
+        HStack(spacing: 5) {
+            Button {
+                calendarIsOpen.toggle()
+            } label: {
+                if let selectedDay {
+                    Label {
+                        Text(selectedDay, format: .dateTime.year().month(.abbreviated).day())
+                    } icon: {
+                        Image(systemName: "calendar")
+                    }
+                } else {
+                    Label(L10n.historyCalendar, systemImage: "calendar")
+                }
+            }
+            .buttonStyle(CaptureGlassButtonStyle(emphasized: selectedDay != nil))
+            .help(L10n.historyCalendar)
+            .popover(isPresented: $calendarIsOpen, arrowEdge: .top) {
+                HistoryCalendar(calendar: calendar, availableDays: availableDays, selectedDay: selectedDay) { day in
+                    selectedDay = day
+                    calendarIsOpen = false
+                }
+            }
+
+            if selectedDay != nil {
+                Button {
+                    selectedDay = nil
+                } label: {
+                    Image(systemName: "xmark")
+                }
+                .buttonStyle(CaptureGlassButtonStyle(compact: true))
+                .help(L10n.historyCalendarShowAll)
+                .accessibilityLabel(Text(L10n.historyCalendarShowAll))
+            }
+        }
+    }
+
+    private var availableDays: Set<Date> {
+        Set(conversations.lazy.flatMap(\.records).map { calendar.startOfDay(for: $0.createdAt) })
+    }
+
+    private var activitiesByDay: [Date: [Activity]] {
+        if let selectedDay {
+            let activities = conversations.compactMap { conversation -> Activity? in
+                guard let record = conversation.records.last(where: {
+                    calendar.isDate($0.createdAt, inSameDayAs: selectedDay)
+                }) else { return nil }
+                return Activity(conversation: conversation, record: record)
+            }.sorted { $0.record.createdAt > $1.record.createdAt }
+            return activities.isEmpty ? [:] : [calendar.startOfDay(for: selectedDay): activities]
+        }
+
+        let activities = conversations.map { Activity(conversation: $0, record: $0.last) }
+        return Dictionary(grouping: activities) { calendar.startOfDay(for: $0.record.createdAt) }
+    }
+
+    private func daySections(_ byDay: [Date: [Activity]]) -> some View {
+        ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 ForEach(byDay.keys.sorted(by: >), id: \.self) { day in
-                    daySection(day, conversations: byDay[day, default: []])
+                    daySection(day, activities: byDay[day, default: []])
                 }
             }
             .frame(maxWidth: 740)
@@ -107,23 +183,36 @@ private struct HistoryConversationList: View {
         }
     }
 
-    private func daySection(_ day: Date, conversations: [HistoryConversation]) -> some View {
+    private func daySection(_ day: Date, activities: [Activity]) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(day, format: .dateTime.year().month(.abbreviated).day().weekday(.abbreviated))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WindowGlass.muted)
                 .padding(.leading, 9)
                 .accessibilityAddTraits(.isHeader)
 
             LazyVStack(spacing: 2) {
-                ForEach(conversations) { conversation in
-                    HistoryConversationRow(
-                        conversation: conversation, outcome: store.pendingOutcome(for: conversation.last.id),
-                        onOpen: { onOpen(conversation.id) }
-                    )
+                ForEach(activities) { activity in
+                    activityRow(activity)
                 }
             }
+            .padding(4)
+            .background(WindowGlass.finish, in: RoundedRectangle(cornerRadius: 13))
+            .overlay {
+                RoundedRectangle(cornerRadius: 13)
+                    .strokeBorder(WindowGlass.rim, lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
         }
+    }
+
+    private func activityRow(_ activity: Activity) -> HistoryConversationRow {
+        let recordID = activity.record.id
+        return HistoryConversationRow(
+            conversation: activity.conversation, activity: activity.record,
+            outcome: store.pendingOutcome(for: recordID),
+            onOpen: { onOpen(activity.id, selectedDay == nil ? nil : recordID) }
+        )
     }
 }
 
@@ -131,6 +220,7 @@ private struct HistoryConversationView: View {
     let conversation: HistoryConversation
     let captures: [HistoryCapture]
     @Binding var draft: String
+    let initialRecordID: UUID?
     let store: HistoryStore
     let controller: FrameLensController
     let onBack: () -> Void
@@ -183,17 +273,16 @@ private struct HistoryConversationView: View {
     private var content: some View {
         VStack(spacing: 0) {
             heading
-            Divider()
+            Divider().overlay(WindowGlass.edge)
             HStack(spacing: 0) {
                 if !captures.isEmpty {
                     HistoryPinBoard(captures: captures, focusedPin: focusedPinID) { previewPin = $0 }
                         .frame(width: 248)
-                    Divider()
+                    Divider().overlay(WindowGlass.edge)
                 }
                 conversationPanel
             }
         }
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var heading: some View {
@@ -203,7 +292,7 @@ private struct HistoryConversationView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 26, height: 26)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(CaptureGlassButtonStyle(compact: true))
             .help(L10n.historyMenu)
             .accessibilityLabel(Text(L10n.historyMenu))
 
@@ -214,7 +303,7 @@ private struct HistoryConversationView: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(conversation.first.createdAt, format: .dateTime.month().day().hour().minute())
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
             }
 
             Spacer(minLength: 8)
@@ -235,7 +324,7 @@ private struct HistoryConversationView: View {
             if let composerIssue {
                 Text(composerIssue)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
             }
 
             if let active, !choices.isEmpty {
@@ -262,17 +351,14 @@ private struct HistoryConversationView: View {
 
                 Text(controller.agents.provider.title)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
                     .lineLimit(1)
                     .padding(.bottom, 8)
 
                 Button(action: send) {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundStyle(isWorking || question.isEmpty ? Color.secondary.opacity(0.58) : Color.primary)
-                        .frame(width: 28, height: 29)
+                    Image(systemName: "arrow.up")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(CaptureGlassButtonStyle(emphasized: true, compact: true))
                 .keyboardShortcut(.return, modifiers: .command)
                 .help(L10n.chatSend)
                 .accessibilityLabel(Text(L10n.chatSend))
@@ -281,10 +367,10 @@ private struct HistoryConversationView: View {
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 7)
-        .background(Color.primary.opacity(0.028), in: .rect(cornerRadius: 11))
+        .background(WindowGlass.finish, in: .rect(cornerRadius: 11))
         .overlay {
             RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(.primary.opacity(composerFocused ? 0.22 : 0.075))
+                .strokeBorder(composerFocused ? WindowGlass.highlight.opacity(0.54) : WindowGlass.edge)
                 .allowsHitTesting(false)
         }
         .onChange(of: query) { _, current in
@@ -326,7 +412,7 @@ private struct HistoryConversationView: View {
             .font(.caption)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
-            .background(.primary.opacity(0.065), in: .rect(cornerRadius: 5))
+            .background(WindowGlass.panelRaised, in: .rect(cornerRadius: 5))
         }
     }
 
@@ -334,6 +420,7 @@ private struct HistoryConversationView: View {
         VStack(spacing: 0) {
             Text(L10n.historyConversationList)
                 .font(.subheadline.weight(.semibold))
+                .foregroundStyle(WindowGlass.highlight)
                 .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: 650, alignment: .leading)
                 .padding(.horizontal, 22)
@@ -349,13 +436,13 @@ private struct HistoryConversationView: View {
                 .padding(.bottom, 15)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
     }
 
     private var transcript: HistoryTranscript {
         let turns = Dictionary(uniqueKeysWithValues: captures.map { ($0.id, $0.turn) })
         return HistoryTranscript(
-            records: conversation.records, captureTurns: turns, target: target, store: store, controller: controller
+            records: conversation.records, captureTurns: turns, target: target, initialRecordID: initialRecordID,
+            store: store, controller: controller
         )
     }
 
@@ -398,7 +485,7 @@ private struct HistoryAgentSettingsButton: View {
         Button(action: action) {
             Image(systemName: "gearshape")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(CaptureGlassButtonStyle(compact: true))
         .help(L10n.settingsMenu)
         .accessibilityLabel(Text(L10n.settingsMenu))
     }
@@ -406,17 +493,18 @@ private struct HistoryAgentSettingsButton: View {
 
 private struct HistoryConversationRow: View {
     let conversation: HistoryConversation
+    let activity: AnalysisRecord
     let outcome: AnalysisOutcome?
     let onOpen: () -> Void
     @State private var isHovered = false
 
-    private var status: RequestStatus { outcome?.status ?? conversation.last.status }
+    private var status: RequestStatus { outcome?.status ?? activity.status }
 
     private var subtitle: String {
-        let preview = outcome?.result ?? outcome?.error ?? conversation.last.result ?? conversation.last.errorMessage
+        let preview = outcome?.result ?? outcome?.error ?? activity.result ?? activity.errorMessage
         let text = preview?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         if !text.isEmpty { return text }
-        return "\(conversation.first.action.title) · \(conversation.last.provider.title)"
+        return "\(activity.action.title) · \(activity.provider.title)"
     }
 
     var body: some View {
@@ -430,26 +518,26 @@ private struct HistoryConversationRow: View {
                         .lineLimit(1)
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.muted)
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(conversation.last.createdAt, format: .dateTime.hour().minute())
+                    Text(activity.createdAt, format: .dateTime.hour().minute())
                     if status != .completed { Text(status.title) }
                 }
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WindowGlass.muted)
                 .lineLimit(1)
 
                 Image(systemName: "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(isHovered ? WindowGlass.highlight : WindowGlass.muted)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 7)
-            .background(.primary.opacity(isHovered ? 0.05 : 0), in: .rect(cornerRadius: 9))
+            .background(isHovered ? WindowGlass.panelRaised : .clear, in: .rect(cornerRadius: 9))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -457,7 +545,7 @@ private struct HistoryConversationRow: View {
     }
 
     private var thumbnail: some View {
-        let imageRecord = conversation.records.first { !$0.screenshot.isEmpty }
+        let imageRecord = activity.screenshot.isEmpty ? conversation.records.first { !$0.screenshot.isEmpty } : activity
         return HistoryThumbnail(data: imageRecord?.screenshot, fallbackSymbol: conversation.first.action.symbol)
             .id(imageRecord?.id)
             .frame(width: 62, height: 43)
@@ -481,6 +569,7 @@ private struct HistoryTranscript: View {
     let records: [AnalysisRecord]
     let captureTurns: [UUID: Int]
     let target: HistoryMessageTarget?
+    let initialRecordID: UUID?
     let store: HistoryStore
     let controller: FrameLensController
 
@@ -498,9 +587,11 @@ private struct HistoryTranscript: View {
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity)
             }
-            .onChange(of: target, initial: true) { _, next in
+            .onChange(of: target, initial: true) { previous, next in
                 if let next {
                     proxy.scrollTo(next.recordID, anchor: .top)
+                } else if previous == nil, let initialRecordID {
+                    proxy.scrollTo(initialRecordID, anchor: .top)
                 } else if let last = records.last {
                     proxy.scrollTo(last.id, anchor: records.count == 1 ? .top : .bottom)
                 }
@@ -551,7 +642,14 @@ private struct HistoryMessage: View {
         .padding(.vertical, 11)
         .padding(.horizontal, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.primary.opacity(isFocused ? 0.045 : 0), in: .rect(cornerRadius: 9))
+        .background(isFocused ? WindowGlass.panel : .clear, in: .rect(cornerRadius: 9))
+        .overlay {
+            if isFocused {
+                RoundedRectangle(cornerRadius: 9)
+                    .strokeBorder(WindowGlass.highlight.opacity(0.46), lineWidth: 0.75)
+                    .allowsHitTesting(false)
+            }
+        }
         .contextMenu {
             Button(L10n.historyRequestID(record.id.uuidString)) {
                 NSPasteboard.general.clearContents()
@@ -572,7 +670,7 @@ private struct HistoryMessage: View {
                 .monospacedDigit()
         }
         .font(.caption2)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(WindowGlass.muted)
         .lineLimit(1)
         .help(L10n.historyRequestID(record.id.uuidString))
     }
@@ -586,7 +684,12 @@ private struct HistoryMessage: View {
                 .textSelection(.enabled)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 8)
-                .background(.primary.opacity(0.065), in: .rect(cornerRadius: 10))
+                .background(WindowGlass.finish, in: .rect(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(WindowGlass.rim, lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
         }
     }
 
@@ -598,7 +701,7 @@ private struct HistoryMessage: View {
                 if status != .completed { Text(status.title) }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(WindowGlass.muted)
 
             if let result = outcome?.result ?? record.result {
                 Text(result)

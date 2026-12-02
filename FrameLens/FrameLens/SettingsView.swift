@@ -1,11 +1,13 @@
 import SwiftUI
 
 enum SettingsPane: CaseIterable, Hashable {
+    case general
     case agent
     case capture
 
     var title: String {
         switch self {
+        case .general: L10n.settingsGeneralTab
         case .agent: L10n.agentTitle
         case .capture: L10n.settingsCaptureTab
         }
@@ -13,6 +15,7 @@ enum SettingsPane: CaseIterable, Hashable {
 
     var symbol: String {
         switch self {
+        case .general: "gearshape"
         case .agent: "sparkles"
         case .capture: "viewfinder"
         }
@@ -22,24 +25,16 @@ enum SettingsPane: CaseIterable, Hashable {
 struct SettingsView: View {
     let controller: FrameLensController
 
+    @State private var hoveredPane: SettingsPane?
+
     private let rowInset: CGFloat = 14
     private let iconWidth: CGFloat = 22
     private let labelSpacing: CGFloat = 9
 
     var body: some View {
         NavigationSplitView {
-            List(selection: selectedPane) {
-                ForEach(SettingsPane.allCases, id: \.self) { pane in
-                    HStack(spacing: 8) {
-                        WindowSidebarIcon(symbol: pane.symbol)
-                        Text(pane.title)
-                    }
-                    .padding(.vertical, 3)
-                    .tag(pane)
-                }
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 150, ideal: 174, max: 210)
+            sidebar
+                .navigationSplitViewColumnWidth(min: 150, ideal: 174, max: 210)
         } detail: {
             WindowPage {
                 Text(controller.settingsPane.title)
@@ -47,19 +42,128 @@ struct SettingsView: View {
                     .accessibilityAddTraits(.isHeader)
 
                 switch controller.settingsPane {
+                case .general: generalSection
                 case .agent: agentSection
                 case .capture: captureSection
                 }
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .tint(WindowGlass.highlight)
     }
 
-    private var selectedPane: Binding<SettingsPane?> {
-        Binding(
-            get: { controller.settingsPane },
-            set: { if let pane = $0 { controller.settingsPane = pane } }
-        )
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(SettingsPane.allCases, id: \.self) { pane in
+                sidebarButton(pane)
+            }
+        }
+        .padding(.horizontal, 11)
+        .padding(.top, 20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(WindowGlass.panel.opacity(0.52))
+    }
+
+    private func sidebarButton(_ pane: SettingsPane) -> some View {
+        let selected = controller.settingsPane == pane
+        let hovered = hoveredPane == pane
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+
+        return Button {
+            controller.settingsPane = pane
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: pane.symbol)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(selected ? WindowGlass.highlight : WindowGlass.muted)
+                    .frame(width: 21)
+                    .accessibilityHidden(true)
+                Text(pane.title)
+                    .font(.subheadline.weight(selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? Color.primary : WindowGlass.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if selected {
+                    shape.fill(
+                        LinearGradient(
+                            colors: [WindowGlass.panelRaised, WindowGlass.panel],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        )
+                    )
+                } else if hovered {
+                    shape.fill(WindowGlass.panelRaised.opacity(0.55))
+                }
+            }
+            .overlay {
+                if selected {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [WindowGlass.highlight.opacity(0.45), WindowGlass.edge],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.8
+                    )
+                    .allowsHitTesting(false)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .onHover { entered in
+            if entered {
+                hoveredPane = pane
+            } else if hoveredPane == pane {
+                hoveredPane = nil
+            }
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var generalSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            WindowSurface {
+                row(L10n.settingsLanguage, symbol: "globe") {
+                    Picker(L10n.settingsLanguage, selection: Binding(
+                        get: { AppLocalization.shared.language },
+                        set: { controller.setInterfaceLanguage($0) }
+                    )) {
+                        ForEach(AppLanguage.allCases) { language in
+                            Text(language.title).tag(language)
+                        }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                } details: {}
+            }
+            WindowSurface {
+                row(L10n.settingsStorageLocation, symbol: "externaldrive") {
+                    if controller.isExportingHistory {
+                        ProgressView()
+                            .controlSize(.small)
+                            .accessibilityLabel(Text(L10n.historyExport))
+                    }
+                } details: {
+                    caption((controller.historyStorageDirectory.path as NSString).abbreviatingWithTildeInPath)
+                        .textSelection(.enabled)
+
+                    HStack(spacing: 8) {
+                        Button(L10n.settingsShowStorageInFinder) { controller.showHistoryStorage() }
+                            .buttonStyle(CaptureGlassButtonStyle())
+                        Button(L10n.historyExport + "…") { controller.chooseHistoryExportFolder() }
+                            .buttonStyle(CaptureGlassButtonStyle(emphasized: true))
+                            .disabled(controller.isExportingHistory)
+                    }
+
+                    if let issue = controller.historyExportIssue {
+                        caption(issue)
+                    }
+                }
+            }
+        }
     }
 
     private var agentSection: some View {
@@ -100,7 +204,7 @@ struct SettingsView: View {
                         ProgressView().controlSize(.small)
                     }
                     Text(agents.connection.title)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.muted)
                 }
             } details: {
                 if let detail = agents.connection.detail {
@@ -114,20 +218,20 @@ struct SettingsView: View {
                         } label: {
                             Label(L10n.cancel, systemImage: "xmark")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(CaptureGlassButtonStyle())
                     } else {
                         Button {
                             agents.connectCLI()
                         } label: {
                             Label(L10n.agentConnect, systemImage: "arrow.right.circle")
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(CaptureGlassButtonStyle(emphasized: true))
                         Button {
                             controller.chooseAgentCLI()
                         } label: {
                             Label(L10n.agentChooseCLI, systemImage: "folder")
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(CaptureGlassButtonStyle())
                     }
                 }
                 .padding(.top, 4)
@@ -152,24 +256,29 @@ struct SettingsView: View {
                 if let issue = controller.shortcutIssue {
                     Label(issue, systemImage: "exclamationmark.circle")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.muted)
                 }
                 caption(L10n.settingsCaptureInstructions)
             }
 
-            Divider().padding(.leading, rowInset + iconWidth + labelSpacing)
+            Rectangle()
+                .fill(WindowGlass.edge)
+                .frame(height: 1)
+                .padding(.leading, rowInset + iconWidth + labelSpacing)
+                .padding(.trailing, rowInset)
+                .accessibilityHidden(true)
 
             row(L10n.settingsScreenRecording, symbol: "display") {
                 if controller.screenPermission {
                     Label(L10n.settingsPermissionGranted, systemImage: "checkmark")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.highlight)
                 } else {
                     Button {
                         controller.requestScreenPermission()
                     } label: {
                         Label(L10n.capturePermission, systemImage: "lock.open")
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(CaptureGlassButtonStyle())
                 }
             } details: {
                 if !controller.screenPermission {
@@ -205,7 +314,7 @@ struct SettingsView: View {
         HStack(alignment: .center, spacing: labelSpacing) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(WindowGlass.highlight)
                 .frame(width: iconWidth, height: 22)
                 .accessibilityHidden(true)
             Text(title)
@@ -215,7 +324,7 @@ struct SettingsView: View {
     private func caption(_ text: String) -> some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(WindowGlass.muted)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -246,12 +355,12 @@ private struct AgentCLIModelEditor: View {
                 if let issue {
                     Label(issue, systemImage: "exclamationmark.circle")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.muted)
                 }
                 HStack {
                     Spacer()
                     Button(L10n.agentSaveModelOptions, action: save)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(CaptureGlassButtonStyle(emphasized: true))
                         .disabled(agents.connection.isBusy || (model == agents.cliModel && effort == agents.effort))
                 }
             }
@@ -295,12 +404,12 @@ private struct AgentAPIEditor: View {
         WindowSurface {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Label(L10n.settingsConnectionStatus, systemImage: "link")
+                    SettingsFieldLabel(title: L10n.settingsConnectionStatus, symbol: "link")
                     Spacer()
-                    Text(agents.connection.title).foregroundStyle(.secondary)
+                    Text(agents.connection.title).foregroundStyle(WindowGlass.muted)
                 }
                 if case .failed(let message) = agents.connection, issue == nil {
-                    Text(message).font(.caption).foregroundStyle(.secondary)
+                    Text(message).font(.caption).foregroundStyle(WindowGlass.muted)
                 }
 
                 if provider == .customAPI {
@@ -329,23 +438,23 @@ private struct AgentAPIEditor: View {
 
                 Text(provider == .gemini ? L10n.agentGeminiHelp : L10n.agentCustomAPIHelp)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let issue {
                     Label(issue, systemImage: "exclamationmark.circle")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(WindowGlass.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     if hasSavedKey {
                         Button(L10n.agentRemoveAPIKey, action: removeKey)
-                            .buttonStyle(.bordered)
+                            .buttonStyle(CaptureGlassButtonStyle())
                     }
                     Spacer()
                     Button(L10n.agentSaveAPI, action: save)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(CaptureGlassButtonStyle(emphasized: true))
                 }
             }
             .textFieldStyle(.roundedBorder)
@@ -419,7 +528,7 @@ private struct AgentModelFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
-                Label(L10n.agentModel, systemImage: "cpu")
+                SettingsFieldLabel(title: L10n.agentModel, symbol: "cpu")
                 HStack(spacing: 8) {
                     TextField(
                         L10n.agentAPIModel, text: $model,
@@ -429,7 +538,7 @@ private struct AgentModelFields: View {
                 }
             }
             HStack(spacing: 8) {
-                Label(L10n.agentReasoningEffort, systemImage: "brain")
+                SettingsFieldLabel(title: L10n.agentReasoningEffort, symbol: "brain")
                 Spacer(minLength: 8)
                 Picker(L10n.agentReasoningEffort, selection: $effort) {
                     ForEach(allowedEfforts) { value in Text(value.title).tag(value) }
@@ -441,7 +550,7 @@ private struct AgentModelFields: View {
             if let catalogIssue {
                 Text(catalogIssue)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(WindowGlass.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -511,5 +620,19 @@ private struct AgentModelFields: View {
     private func isMissingModelList(_ error: AgentError) -> Bool {
         if case .httpStatus(404) = error { return true }
         return false
+    }
+}
+
+private struct SettingsFieldLabel: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(WindowGlass.highlight)
+        }
     }
 }

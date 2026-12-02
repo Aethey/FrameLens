@@ -120,6 +120,8 @@
   "capturePermission": "Allow Screen Recording…",
   "capturePermissionRequired": "Screen recording permission is required to capture the screen.",
   "captureRegion": "Capture Area",
+  "captureRemoveSelection": "Remove selection",
+  "captureRemoveSelectionFailed": "Couldn’t remove the selection. Try again.",
   "captureResultSaveFailed": "Couldn’t save the result to history.",
   "captureScreenshotPreviewHelp": "Double-click to enlarge",
   "captureSelectionPreview": "Current selection",
@@ -163,6 +165,12 @@
   "geminiName": "Gemini",
   "historyBoardHelp": "Click to enlarge",
   "historyBoardTitle": "Screenshots",
+  "historyCalendar": "Calendar",
+  "historyCalendarEmptyDay": "No history on this day",
+  "historyCalendarHasRecords": "Has history",
+  "historyCalendarNextMonth": "Next month",
+  "historyCalendarPreviousMonth": "Previous month",
+  "historyCalendarShowAll": "Show all history",
   "historyCaptureTurn": "Turn {turn}",
   "@historyCaptureTurn": {
     "placeholders": {
@@ -178,6 +186,16 @@
   "historyDatabaseError": "Couldn’t open the local history database.",
   "historyEmpty": "No history yet",
   "historyEmptyDescription": "Translations and analyses will be saved here.",
+  "historyExport": "Export History",
+  "historyExportChooseFolder": "Choose a folder for the exported conversations and screenshots.",
+  "historyExportFailed": "Couldn’t export history. {reason}",
+  "@historyExportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "historyFocusSelection": "Ask about this screenshot",
   "historyInterruptedReason": "FrameLens quit while this request was still running.",
   "historyMenu": "History",
@@ -221,11 +239,20 @@
   "settingsCaptureInstructions": "Hold the shortcut and trace around the area you want. Hold it again to add another area, then choose Send or Translate.",
   "settingsCaptureTab": "Screen Capture",
   "settingsConnectionStatus": "Connection status",
+  "settingsGeneralTab": "General",
+  "settingsLanguage": "Interface language",
+  "settingsLanguageChinese": "简体中文",
+  "settingsLanguageEnglish": "English",
+  "settingsLanguageJapanese": "日本語",
+  "settingsLanguageSystem": "Follow System",
   "settingsMenu": "Settings…",
   "settingsPermissionGranted": "Allowed",
   "settingsPermissionRestart": "If you still can’t capture the screen after granting access, quit and reopen FrameLens.",
   "settingsScreenRecording": "Screen Recording",
   "settingsShortcut": "Global shortcut",
+  "settingsShowStorageInFinder": "Show in Finder",
+  "settingsStorageLocation": "Storage location",
+  "settingsStorageOpenFailed": "Couldn’t open the history storage folder.",
   "settingsWindow": "FrameLens Settings",
   "shortcutContinue": "{shortcut} remains active.",
   "@shortcutContinue": {

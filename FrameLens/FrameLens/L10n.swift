@@ -98,6 +98,8 @@ nonisolated enum L10n {
     static var capturePermission: String { text("capturePermission") }
     static var capturePermissionRequired: String { text("capturePermissionRequired") }
     static var captureRegion: String { text("captureRegion") }
+    static var captureRemoveSelection: String { text("captureRemoveSelection") }
+    static var captureRemoveSelectionFailed: String { text("captureRemoveSelectionFailed") }
     static var captureResultSaveFailed: String { text("captureResultSaveFailed") }
     static var captureScreenshotPreviewHelp: String { text("captureScreenshotPreviewHelp") }
     static var captureSelectionPreview: String { text("captureSelectionPreview") }
@@ -131,6 +133,12 @@ nonisolated enum L10n {
     static var geminiName: String { text("geminiName") }
     static var historyBoardHelp: String { text("historyBoardHelp") }
     static var historyBoardTitle: String { text("historyBoardTitle") }
+    static var historyCalendar: String { text("historyCalendar") }
+    static var historyCalendarEmptyDay: String { text("historyCalendarEmptyDay") }
+    static var historyCalendarHasRecords: String { text("historyCalendarHasRecords") }
+    static var historyCalendarNextMonth: String { text("historyCalendarNextMonth") }
+    static var historyCalendarPreviousMonth: String { text("historyCalendarPreviousMonth") }
+    static var historyCalendarShowAll: String { text("historyCalendarShowAll") }
     static func historyCaptureTurn(_ turn: String) -> String {
         String(format: text("historyCaptureTurn"), arguments: [turn])
     }
@@ -141,6 +149,11 @@ nonisolated enum L10n {
     static var historyDatabaseError: String { text("historyDatabaseError") }
     static var historyEmpty: String { text("historyEmpty") }
     static var historyEmptyDescription: String { text("historyEmptyDescription") }
+    static var historyExport: String { text("historyExport") }
+    static var historyExportChooseFolder: String { text("historyExportChooseFolder") }
+    static func historyExportFailed(_ reason: String) -> String {
+        String(format: text("historyExportFailed"), arguments: [reason])
+    }
     static var historyFocusSelection: String { text("historyFocusSelection") }
     static var historyInterruptedReason: String { text("historyInterruptedReason") }
     static var historyMenu: String { text("historyMenu") }
@@ -179,11 +192,20 @@ nonisolated enum L10n {
     static var settingsCaptureInstructions: String { text("settingsCaptureInstructions") }
     static var settingsCaptureTab: String { text("settingsCaptureTab") }
     static var settingsConnectionStatus: String { text("settingsConnectionStatus") }
+    static var settingsGeneralTab: String { text("settingsGeneralTab") }
+    static var settingsLanguage: String { text("settingsLanguage") }
+    static var settingsLanguageChinese: String { text("settingsLanguageChinese") }
+    static var settingsLanguageEnglish: String { text("settingsLanguageEnglish") }
+    static var settingsLanguageJapanese: String { text("settingsLanguageJapanese") }
+    static var settingsLanguageSystem: String { text("settingsLanguageSystem") }
     static var settingsMenu: String { text("settingsMenu") }
     static var settingsPermissionGranted: String { text("settingsPermissionGranted") }
     static var settingsPermissionRestart: String { text("settingsPermissionRestart") }
     static var settingsScreenRecording: String { text("settingsScreenRecording") }
     static var settingsShortcut: String { text("settingsShortcut") }
+    static var settingsShowStorageInFinder: String { text("settingsShowStorageInFinder") }
+    static var settingsStorageLocation: String { text("settingsStorageLocation") }
+    static var settingsStorageOpenFailed: String { text("settingsStorageOpenFailed") }
     static var settingsWindow: String { text("settingsWindow") }
     static func shortcutContinue(_ shortcut: String) -> String {
         String(format: text("shortcutContinue"), arguments: [shortcut])
@@ -202,6 +224,6 @@ nonisolated enum L10n {
     static var translationResult: String { text("translationResult") }
 
     private static func text(_ key: String) -> String {
-        Bundle.main.localizedString(forKey: key, value: nil, table: "Localizable")
+        AppLocalization.shared.text(key)
     }
 }

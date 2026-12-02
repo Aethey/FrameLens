@@ -200,9 +200,8 @@ final class HistoryStore {
     @ObservationIgnored private let log: DebugLog
     private var pending: [UUID: (record: AnalysisRecord, outcome: AnalysisOutcome)] = [:]
 
-    init(log: DebugLog) throws {
+    init(directory: URL, log: DebugLog) throws {
         self.log = log
-        let directory = log.directory.deletingLastPathComponent()
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
@@ -273,6 +272,52 @@ final class HistoryStore {
                 selections: record.capturedSelections
             )
             return ChatTurn(id: record.id, input: input, answer: answer)
+        }
+    }
+
+    func export(to directory: URL) async throws -> URL {
+        let records = try container.mainContext.fetch(
+            FetchDescriptor<AnalysisRecord>(sortBy: [SortDescriptor(\.createdAt)])
+        )
+        guard !records.isEmpty else { throw HistoryExportError.empty }
+
+        let date = Date.FormatStyle(date: .abbreviated, time: .standard)
+            .locale(AppLocalization.shared.language.locale ?? .current)
+        let conversations = HistoryConversation.grouped(records).map { conversation in
+            let heading = "\(L10n.chatTitle) · \(conversation.first.createdAt.formatted(date))"
+            let turns = conversation.records.enumerated().map { index, record in
+                let outcome = pendingOutcome(for: record.id)
+                let turn = HistoryExportTurn(
+                    id: record.id,
+                    heading: "\(L10n.historyCaptureTurn((index + 1).formatted())) · \(record.action.title)",
+                    timestamp: record.createdAt.formatted(date),
+                    provider: record.provider.title,
+                    status: (outcome?.status ?? record.status).title,
+                    note: record.note,
+                    result: outcome?.result ?? record.result,
+                    error: outcome?.error ?? record.errorMessage
+                )
+                return (record, turn)
+            }
+            return (heading, turns)
+        }
+        try Task.checkCancellation()
+        let writer = try HistoryExportWriter(
+            to: directory, contextLabel: L10n.historyNote, screenshotLabel: L10n.historyScreenshotHeading
+        )
+        do {
+            try await writer.appendMarkdown("# \(L10n.historyWindow)\n\n")
+            for (heading, turns) in conversations {
+                try await writer.appendMarkdown("## \(heading)\n\n")
+                for (record, turn) in turns {
+                    try Task.checkCancellation()
+                    try await writer.append(turn, screenshot: record.screenshot, selections: record.capturedSelections)
+                }
+            }
+            return try await writer.finish()
+        } catch {
+            await writer.discard()
+            throw error
         }
     }
 

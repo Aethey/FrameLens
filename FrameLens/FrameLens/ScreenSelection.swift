@@ -58,13 +58,20 @@ nonisolated struct CaptureLasso: @unchecked Sendable {
 }
 
 nonisolated struct CapturedImage: Sendable {
+    fileprivate nonisolated struct Placement: Sendable {
+        let selection: NumberedSelection
+        let desktopRect: CGRect
+        let pixelWidth: Int
+    }
+
     let png: Data
     let width: Int
     let height: Int
-    let selections: [NumberedSelection]
     fileprivate let content: CGImage
     fileprivate let desktopRect: CGRect
-    fileprivate let selectionRects: [CGRect]
+    fileprivate let placements: [Placement]
+
+    var selections: [NumberedSelection] { placements.map(\.selection) }
 }
 
 nonisolated enum ScreenCaptureError: LocalizedError {
@@ -82,30 +89,53 @@ nonisolated enum ScreenCaptureError: LocalizedError {
 actor ScreenCapture {
     private let maxImagePixelSize: CGFloat = 4_096
 
-    func image(in lasso: CaptureLasso, addingTo previous: CapturedImage?, startingAt firstNumber: Int) async throws -> CapturedImage {
+    func image(in lasso: CaptureLasso, addingTo previous: CapturedImage?, number: Int) async throws -> CapturedImage {
         let (filter, config) = try await Self.configuration(for: lasso.region, maxPixelSize: maxImagePixelSize)
         config.showsCursor = false
 
         let screenshot = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
         try Task.checkCancellation()
         let desktopRect = previous?.desktopRect.union(lasso.desktopRect) ?? lasso.desktopRect
-        let selectionRects = (previous?.selectionRects ?? []) + [lasso.desktopRect]
         let content = try composite(screenshot, in: lasso, over: previous, within: desktopRect)
         let selection = if previous == nil {
             content
         } else {
             try composite(screenshot, in: lasso, over: nil, within: lasso.desktopRect)
         }
-        let previousSelections = previous?.selections ?? []
-        let selectionNumber = previousSelections.last.map { $0.number + 1 } ?? firstNumber
-        let selections = previousSelections + [NumberedSelection(number: selectionNumber, png: try encodePNG(selection))]
-        let image = try imageWithSelectionNumbers(
-            content, selections: selectionRects, numbers: selections.map(\.number), within: desktopRect
+        let placement = CapturedImage.Placement(
+            selection: NumberedSelection(number: number, png: try encodePNG(selection)),
+            desktopRect: lasso.desktopRect, pixelWidth: selection.width
         )
+        return try numberedCapture(content, placements: (previous?.placements ?? []) + [placement], within: desktopRect)
+    }
+
+    func removingSelections(_ numbers: Set<Int>, from image: CapturedImage) throws -> CapturedImage? {
+        let remaining = image.placements.filter { !numbers.contains($0.selection.number) }
+        guard remaining.count != image.placements.count else { return image }
+        guard !remaining.isEmpty else { return nil }
+
+        let desktopRect = remaining.reduce(CGRect.null) { $0.union($1.desktopRect) }
+        let scale = remaining.reduce(CGFloat.zero) { max($0, CGFloat($1.pixelWidth) / $1.desktopRect.width) }
+        let (context, transform) = try captureCanvas(for: desktopRect, preferredScale: scale)
+        for placement in remaining {
+            try Task.checkCancellation()
+            guard let source = CGImageSourceCreateWithData(placement.selection.png as CFData, nil),
+                  let crop = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+                throw ScreenCaptureError.encodingFailed
+            }
+            context.draw(crop, in: placement.desktopRect.applying(transform))
+        }
+        guard let content = context.makeImage() else { throw ScreenCaptureError.encodingFailed }
+        return try numberedCapture(content, placements: remaining, within: desktopRect)
+    }
+
+    private func numberedCapture(
+        _ content: CGImage, placements: [CapturedImage.Placement], within desktopRect: CGRect
+    ) throws -> CapturedImage {
+        let image = try imageWithSelectionNumbers(content, placements: placements, within: desktopRect)
         return CapturedImage(
             png: try encodePNG(image), width: image.width, height: image.height,
-            selections: selections,
-            content: content, desktopRect: desktopRect, selectionRects: selectionRects
+            content: content, desktopRect: desktopRect, placements: placements
         )
     }
 
@@ -127,11 +157,7 @@ actor ScreenCapture {
     ) throws -> CGImage {
         let screenshotScale = CGFloat(screenshot.width) / lasso.desktopRect.width
         let previousScale = previous.map { CGFloat($0.content.width) / $0.desktopRect.width } ?? 0
-        let scale = min(max(screenshotScale, previousScale), maxImagePixelSize / max(desktopRect.width, desktopRect.height))
-        let width = max(1, Int((desktopRect.width * scale).rounded()))
-        let height = max(1, Int((desktopRect.height * scale).rounded()))
-        let context = try bitmapContext(width: width, height: height)
-        let transform = pixelTransform(for: desktopRect, width: width, height: height)
+        let (context, transform) = try captureCanvas(for: desktopRect, preferredScale: max(screenshotScale, previousScale))
 
         if let previous {
             context.draw(previous.content, in: previous.desktopRect.applying(transform))
@@ -147,11 +173,11 @@ actor ScreenCapture {
     }
 
     private func imageWithSelectionNumbers(
-        _ content: CGImage, selections: [CGRect], numbers: [Int], within desktopRect: CGRect
+        _ content: CGImage, placements: [CapturedImage.Placement], within desktopRect: CGRect
     ) throws -> CGImage {
         let imageBounds = CGRect(x: 0, y: 0, width: CGFloat(content.width), height: CGFloat(content.height))
         let transform = pixelTransform(for: desktopRect, width: content.width, height: content.height)
-        let regions = selections.map { $0.applying(transform) }
+        let regions = placements.map { $0.desktopRect.applying(transform) }
         // Scale numbers with the image so they can still be read in smaller attachments.
         let badgeHeight = max(24, ceil(max(imageBounds.width, imageBounds.height) / 28))
         let gap = max(4, ceil(badgeHeight * 0.18))
@@ -166,9 +192,9 @@ actor ScreenCapture {
         var occupied = regions
         var canvas = imageBounds
         var badges: [(frame: CGRect, line: CTLine, glyphBounds: CGRect)] = []
-        for (region, number) in zip(regions, numbers) {
+        for (region, placement) in zip(regions, placements) {
             try Task.checkCancellation()
-            let text = NSAttributedString(string: String(number), attributes: attributes)
+            let text = NSAttributedString(string: String(placement.selection.number), attributes: attributes)
             let line = CTLineCreateWithAttributedString(text as CFAttributedString)
             let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             let size = CGSize(width: max(badgeHeight, ceil(glyphBounds.width + badgeHeight * 0.55)), height: badgeHeight)
@@ -235,6 +261,16 @@ actor ScreenCapture {
         return CGAffineTransform(
             a: scaleX, b: 0, c: 0, d: scaleY,
             tx: -desktopRect.minX * scaleX, ty: -desktopRect.minY * scaleY
+        )
+    }
+
+    private func captureCanvas(for desktopRect: CGRect, preferredScale: CGFloat) throws -> (CGContext, CGAffineTransform) {
+        let scale = min(preferredScale, maxImagePixelSize / max(desktopRect.width, desktopRect.height))
+        let width = max(1, Int((desktopRect.width * scale).rounded()))
+        let height = max(1, Int((desktopRect.height * scale).rounded()))
+        return (
+            try bitmapContext(width: width, height: height),
+            pixelTransform(for: desktopRect, width: width, height: height)
         )
     }
 
@@ -485,8 +521,26 @@ private final class SelectionSurface: NSView {
     }
 
     private func enclosedArea() -> CGPath? {
-        guard let strokePath else { return nil }
-        let ink = strokePath.copy(strokingWithWidth: penWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
+        guard let strokePath, let start = points.first, let end = points.last else { return nil }
+        if let area = enclosedArea(inside: strokePath) { return area }
+
+        let physicalSize = CGDisplayScreenSize(displayID)
+        // The diagonal gives an approximate scale that also works for rotated displays.
+        let physicalDiagonal = hypot(physicalSize.width, physicalSize.height)
+        let pointDiagonal = hypot(displayFrame.width, displayFrame.height)
+        let tolerance = physicalDiagonal.isFinite && physicalDiagonal > 0 ? 20 * pointDiagonal / physicalDiagonal : 80
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        guard dx * dx + dy * dy <= tolerance * tolerance else { return nil }
+
+        let closedStroke = CGMutablePath()
+        closedStroke.addPath(strokePath)
+        closedStroke.closeSubpath()
+        return enclosedArea(inside: closedStroke)
+    }
+
+    private func enclosedArea(inside stroke: CGPath) -> CGPath? {
+        let ink = stroke.copy(strokingWithWidth: penWidth, lineCap: .round, lineJoin: .round, miterLimit: 10)
         let inkBounds = ink.boundingBoxOfPath
         guard !inkBounds.isEmpty else { return nil }
 

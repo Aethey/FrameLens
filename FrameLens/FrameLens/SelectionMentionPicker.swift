@@ -60,6 +60,8 @@ struct NumberedSelectionRow: View {
     static let height: CGFloat = 60
     let selections: [NumberedSelection]
     let action: Action
+    var onRemove: ((Int) -> Void)? = nil
+    @State private var hoveredNumber: Int? = nil
 
     var body: some View {
         ScrollView(.horizontal) {
@@ -91,13 +93,42 @@ struct NumberedSelectionRow: View {
             .accessibilityLabel(Text(label))
         case .preview(let open):
             if let image {
-                thumbnail(image: image, label: String(selection.number))
+                let preview = thumbnail(image: image, label: String(selection.number))
                     .contentShape(Rectangle())
                     .onTapGesture(count: 2) { open(image) }
                     .help(Text(L10n.captureScreenshotPreviewHelp))
                     .accessibilityLabel(Text("\(L10n.historyScreenshot) \(selection.number)"))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { open(image) }
+                if let onRemove {
+                    preview
+                        .overlay(alignment: .topTrailing) {
+                            if hoveredNumber == selection.number {
+                                Button { onRemove(selection.number) } label: {
+                                    Image(systemName: "xmark")
+                                        .font(.system(size: 9, weight: .semibold))
+                                        .foregroundStyle(.white)
+                                        .frame(width: 21, height: 21)
+                                        .background(.black.opacity(0.9), in: Circle())
+                                        .contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .padding(2)
+                                .help(L10n.captureRemoveSelection)
+                                .accessibilityLabel(Text(L10n.captureRemoveSelection))
+                            }
+                        }
+                        .onHover { hovering in
+                            if hovering {
+                                hoveredNumber = selection.number
+                            } else if hoveredNumber == selection.number {
+                                hoveredNumber = nil
+                            }
+                        }
+                        .accessibilityAction(named: Text(L10n.captureRemoveSelection)) { onRemove(selection.number) }
+                } else {
+                    preview
+                }
             }
         }
     }
