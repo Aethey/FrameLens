@@ -104,6 +104,7 @@
   "analyze": "Analyze",
   "appName": "FrameLens",
   "cancel": "Cancel",
+  "captureAddSelection": "Add Selection",
   "captureAgain": "Select again",
   "captureClose": "Close panel",
   "captureCloseHelp": "Close panel (Esc)",
@@ -114,12 +115,14 @@
   "captureFailed": "Couldn’t capture the screen. Select the area again.",
   "captureInProgress": "Capturing…",
   "captureNoteAccessibility": "Context or question, optional",
-  "captureNoteHint": "Enter additional context here",
+  "captureNoteHint": "Ask a question. Type @ to pick a selection.",
   "captureNoteTitle": "Context or question",
   "capturePermission": "Allow Screen Recording…",
   "capturePermissionRequired": "Screen recording permission is required to capture the screen.",
   "captureRegion": "Capture Area",
   "captureResultSaveFailed": "Couldn’t save the result to history.",
+  "captureScreenshotPreviewHelp": "Double-click to enlarge",
+  "captureSelectionPreview": "Current selection",
   "captureTimedOut": "The screen capture timed out. Select the area again.",
   "captureTooSmall": "The selection is too small. Select a larger area.",
   "chatAttachScreenshot": "Capture",
@@ -130,11 +133,18 @@
   "chatCodexThreadUnavailable": "The original Codex chat is unavailable. Retry to continue from the completed messages.",
   "chatCodexUnavailable": "No desktop app is registered to open Codex chats.",
   "chatFollowUp": "Follow-up",
-  "chatInputHint": "Continue this conversation",
+  "chatInputHint": "Ask a follow-up. Type @ to pick a selection.",
   "chatOpenCodex": "Open in Codex",
   "chatOpeningCodex": "Opening Codex…",
   "chatRemoveScreenshot": "Remove",
-  "chatReplaceScreenshot": "Replace Screenshot",
+  "chatSelectionUnresolved": "Couldn’t find a unique selection for {reference}. Check the number.",
+  "@chatSelectionUnresolved": {
+    "placeholders": {
+      "reference": {
+        "type": "String"
+      }
+    }
+  },
   "chatSend": "Send",
   "chatTitle": "Conversation",
   "chatWorking": "{agent} is replying…",
@@ -151,14 +161,28 @@
   "copy": "Copy",
   "customAPIName": "Custom API",
   "geminiName": "Gemini",
+  "historyBoardHelp": "Click to enlarge",
+  "historyBoardTitle": "Screenshots",
+  "historyCaptureTurn": "Turn {turn}",
+  "@historyCaptureTurn": {
+    "placeholders": {
+      "turn": {
+        "type": "String"
+      }
+    }
+  },
   "historyChooseRecord": "Select a request",
+  "historyClearSelection": "Clear screenshot reference",
+  "historyConversationList": "Chat history",
   "historyDatabaseDetails": "Couldn’t open the history database. Check disk space and file permissions, then try again.",
   "historyDatabaseError": "Couldn’t open the local history database.",
   "historyEmpty": "No history yet",
   "historyEmptyDescription": "Translations and analyses will be saved here.",
+  "historyFocusSelection": "Ask about this screenshot",
   "historyInterruptedReason": "FrameLens quit while this request was still running.",
   "historyMenu": "History",
   "historyNote": "Additional context",
+  "historyOriginalCapture": "Original",
   "historyRequestID": "Request ID {id}",
   "@historyRequestID": {
     "placeholders": {
@@ -194,7 +218,7 @@
   "menuQuit": "Quit FrameLens",
   "retry": "Retry",
   "selectFile": "Choose",
-  "settingsCaptureInstructions": "Hold the shortcut and drag to select an area. Release the mouse, then choose Translate or Analyze beside the selection.",
+  "settingsCaptureInstructions": "Hold the shortcut and trace around the area you want. Hold it again to add another area, then choose Send or Translate.",
   "settingsCaptureTab": "Screen Capture",
   "settingsConnectionStatus": "Connection status",
   "settingsMenu": "Settings…",

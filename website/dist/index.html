@@ -25,7 +25,7 @@
         <a href="#history">History</a>
         <a href="#agent">Agents</a>
       </nav>
-      <a class="button button-small" href="#capture" data-play="capture"><i class="play-mark" aria-hidden="true"></i>Watch demo</a>
+      <a class="button button-small" href="#capture">See the demo</a>
     </div>
     <div class="reading-progress" aria-hidden="true"></div>
   </header>
@@ -35,47 +35,80 @@
       <div class="hero-copy">
         <h1 id="hero-title">FrameLens <small>for macOS</small></h1>
         <div class="hero-details">
-          <p>A menu bar app for translating screen captures and asking questions in a panel beside your selection.</p>
-          <div class="shortcut-hint" aria-label="Hold Option and S, then drag to select">
+          <p>A menu bar app for circling screen content and asking about it in a floating panel.</p>
+          <div class="shortcut-hint" aria-label="Hold Option and S, then draw a loop">
             <span aria-hidden="true"><kbd>⌥</kbd><kbd>S</kbd></span>
-            <span>Hold and drag</span>
+            <span>Hold and draw a loop</span>
           </div>
         </div>
       </div>
 
-      <figure id="capture" class="demo hero-demo" data-demo="capture" data-step="ready" aria-label="Screen capture demo">
+      <figure id="capture" class="demo hero-demo" data-demo="capture" data-step="result" aria-label="Freehand screen capture demo">
         <div class="scene capture-scene" aria-hidden="true">
-          <div class="mac-menubar">
-            <span class="menubar-name"><span class="finder-icon"></span>FrameLens</span>
-            <span class="menubar-command">Capture Area <span>⌥S</span></span>
-          </div>
-          <div class="paper-window capture-paper">
-            <div class="window-bar">
-              <span class="traffic-lights"><i></i><i></i><i></i></span>
-              <span>Field Notes</span>
+          <div class="capture-layout">
+            <div class="capture-dashboard">
+              <div class="capture-dashboard-content">
+                <p class="capture-metric-title">Checkout conversion</p>
+                <div class="capture-metrics">
+                  <div class="capture-metric" style="--fill:80%">
+                    <div class="capture-reading">
+                      <span>Thursday</span><strong>3.2%</strong>
+                      <span class="lasso-mark" data-trace-at="draw-first"><canvas></canvas><span class="lasso-number">1</span></span>
+                    </div>
+                    <span class="capture-meter"></span>
+                  </div>
+                  <div class="capture-metric" style="--fill:60%">
+                    <div class="capture-reading">
+                      <span>Friday</span><strong>2.4%</strong>
+                      <span class="lasso-mark" data-trace-at="draw-second"><canvas></canvas><span class="lasso-number">2</span></span>
+                    </div>
+                    <span class="capture-meter"></span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="paper-content">
-              <p class="article-title">Morning at Happo Pond</p>
-              <img class="article-photo" src="assets/alpine-lake.webp" alt="" width="1536" height="1024" fetchpriority="high">
-              <div class="article-selection">
-                <p>On still mornings, the Hakuba peaks are reflected in the pond.</p>
-                <span class="selection-outline"></span>
-                <span class="selection-cursor"></span>
+            <div class="hud capture-hud">
+              <div class="hud-pane" data-phase="capture-compose">
+                <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
+                <div class="capture-preview-row">
+                  <div class="capture-preview">
+                    <span class="capture-preview-area"><span class="preview-number">1</span>3.2%</span>
+                    <span class="capture-preview-area additional-area"><span class="preview-number">2</span>2.4%</span>
+                  </div>
+                  <span>Current selection</span>
+                  <span class="hud-button add-selection">Add Selection</span>
+                </div>
+                <div class="hud-editor">
+                  <span class="capture-question-hint">Enter additional context here</span>
+                  <span class="capture-question">Compare these two days.</span>
+                </div>
+                <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized capture-send">Send</span></div>
+              </div>
+              <div class="hud-pane" data-phase="working">
+                <div class="hud-header"><strong>Analyzing with Codex…</strong><span class="hud-button">Cancel</span><span class="hud-close"></span></div>
+              </div>
+              <div class="hud-pane" data-phase="result">
+                <div class="hud-header"><strong>Analysis</strong><span class="hud-button">Copy</span><span class="hud-button open-codex">Open in Codex</span><span class="hud-close"></span></div>
+                <div class="hud-result">
+                  <div class="result-request">
+                    <div class="capture-preview">
+                      <span class="capture-preview-area"><span class="preview-number">1</span>3.2%</span>
+                      <span class="capture-preview-area"><span class="preview-number">2</span>2.4%</span>
+                    </div>
+                    Compare these two days.
+                  </div>
+                  <p>Conversion dropped from <strong>3.2% (1)</strong> on Thursday to <strong>2.4% (2)</strong> on Friday, a decline of 0.8 percentage points.</p>
+                </div>
+                <div class="hud-editor">Continue this conversation</div>
+                <div class="hud-actions follow-up-actions"><span class="hud-button">Capture</span><span class="hud-button emphasized">Send</span></div>
               </div>
             </div>
           </div>
-          <div class="shortcut-pop"><kbd>⌥</kbd><kbd>S</kbd></div>
-          <div class="hud capture-hud">
-            <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
-            <div class="hud-editor">Enter additional context here</div>
-            <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized">Analyze</span></div>
-          </div>
         </div>
         <figcaption class="demo-caption">
-          <span class="demo-caption-label">Capture<span class="caption-divider"></span>Sample page</span>
-          <span class="demo-status" data-step-caption aria-hidden="true">Panel opens beside the selection</span>
-          <button class="replay-button" type="button" data-replay hidden aria-label="Replay the capture demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
-          <span class="sr-only">Hold Option and S and drag to select an area. After you release the mouse, the panel opens beside your selection. Add context, then choose Translate or Analyze.</span>
+          <span class="demo-caption-label">Capture<span class="caption-divider"></span>Sample data</span>
+          <span class="demo-status" data-step-caption aria-hidden="true">One analysis for both selections</span>
+          <span class="sr-only">Hold Option and S and draw a closed loop around an area. The panel opens beside it. Add a second area to the same request. FrameLens numbers the two selections, then compares them when you choose Send.</span>
         </figcaption>
       </figure>
     </section>
@@ -95,8 +128,7 @@
                 <img class="article-photo" src="assets/alpine-lake.webp" alt="" width="1536" height="1024" loading="lazy" decoding="async">
                 <div class="article-selection">
                   <p lang="ja">朝の八方池では、風が止むと水面に白馬の山並みが映ります。</p>
-                  <span class="selection-outline"></span>
-                  <span class="selection-cursor"></span>
+                  <span class="lasso-mark" data-trace-at="select"><canvas></canvas></span>
                 </div>
               </div>
             </div>
@@ -104,7 +136,7 @@
               <div class="hud-pane" data-phase="compose">
                 <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
                 <div class="hud-editor"><span class="translation-instruction">Translate to English.</span></div>
-                <div class="hud-actions"><span class="hud-button demo-press">Translate</span><span class="hud-button emphasized">Analyze</span></div>
+                <div class="hud-actions"><span class="hud-button demo-press">Translate</span><span class="hud-button emphasized">Send</span></div>
               </div>
               <div class="hud-pane" data-phase="working">
                 <div class="hud-header"><strong>Translating with Codex…</strong><span class="hud-button">Cancel</span><span class="hud-close"></span></div>
@@ -121,7 +153,6 @@
           <figcaption class="demo-caption">
             <span class="demo-caption-label">Translation<span class="caption-divider"></span>Sample page</span>
             <span class="demo-status" data-step-caption aria-hidden="true">Japanese into English</span>
-            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the translation demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
             <span class="sr-only">A Japanese passage is selected and translated into English. The translation reads “On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.”</span>
           </figcaption>
         </figure>
@@ -153,8 +184,7 @@
                       <div style="--bar:75%"><i></i><span>Sun</span></div>
                     </div>
                   </div>
-                  <span class="selection-outline"></span>
-                  <span class="selection-cursor"></span>
+                  <span class="lasso-mark" data-trace-at="select"><canvas></canvas></span>
                 </div>
               </div>
             </div>
@@ -162,7 +192,7 @@
               <div class="hud-pane" data-phase="compose">
                 <div class="hud-header"><strong>Context or question</strong><span class="hud-close"></span></div>
                 <div class="hud-editor"><span class="typed-question">Why did conversion dip on Friday?</span></div>
-                <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized demo-press">Analyze</span></div>
+                <div class="hud-actions"><span class="hud-button">Translate</span><span class="hud-button emphasized demo-press">Send</span></div>
               </div>
               <div class="hud-pane" data-phase="working">
                 <div class="hud-header"><strong>Analyzing with Codex…</strong><span class="hud-button">Cancel</span><span class="hud-close"></span></div>
@@ -179,7 +209,6 @@
           <figcaption class="demo-caption">
             <span class="demo-caption-label">Analysis<span class="caption-divider"></span>Sample data</span>
             <span class="demo-status" data-step-caption aria-hidden="true">Answer based on the chart</span>
-            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the analysis demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
             <span class="sr-only">The example asks why conversion dipped on Friday. The reply identifies a drop to 2.4%, down 0.8 percentage points from Thursday, and suggests checking traffic sources and checkout errors.</span>
           </figcaption>
         </figure>
@@ -202,8 +231,7 @@
                   <div class="funnel-row" style="--fill:100%"><span>Started checkout</span><strong>100%</strong><i></i></div>
                   <div class="funnel-row" style="--fill:91%"><span>Entered details</span><strong>91%</strong><i></i></div>
                   <div class="funnel-row" style="--fill:73%"><span>Completed payment</span><strong>73%</strong><i></i></div>
-                  <span class="selection-outline"></span>
-                  <span class="selection-cursor"></span>
+                  <span class="lasso-mark" data-trace-at="select-new"><canvas></canvas></span>
                 </div>
               </div>
             </div>
@@ -227,7 +255,6 @@
           <figcaption class="demo-caption">
             <span class="demo-caption-label">Follow-up<span class="caption-divider"></span>Sample chat</span>
             <span class="demo-status" data-step-caption aria-hidden="true">Reply in the same conversation</span>
-            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the follow-up demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
             <span class="sr-only">The user adds a checkout funnel screenshot and asks where most shoppers dropped off. The reply identifies payment as the largest drop, from 91% to 73%.</span>
           </figcaption>
         </figure>
@@ -237,58 +264,132 @@
     <section id="history" class="chapter history-chapter">
       <div class="shell wide-chapter">
         <div class="chapter-copy">
-          <h2>Revisit a capture</h2>
-          <p>Reopen a record in local history to see the screenshot, your question, and the reply together.</p>
+          <h2>Pick up a saved chat</h2>
+          <p>Open a conversation from local history. Pick a numbered screenshot to see it up close or ask a follow-up about it.</p>
         </div>
-        <figure class="demo" data-demo="history" data-step="analysis" aria-label="Local history demo">
+        <figure class="demo" data-demo="history" data-step="conversation" aria-label="Local chat history demo">
           <div class="scene history-scene">
             <div class="native-window history-window">
               <div class="window-bar"><span class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></span><span>FrameLens History</span></div>
-              <div class="native-body history-body">
-                <div class="native-sidebar history-sidebar" role="group" aria-label="Select an example request">
-                  <button class="history-row" type="button" data-record="followup" aria-pressed="false" disabled>
-                    <span class="row-icon icon-message" aria-hidden="true"></span><span><strong>Follow-up</strong><small>9:43 AM</small></span><small class="record-state">Completed</small>
-                  </button>
-                  <button class="history-row" type="button" data-record="analysis" aria-pressed="true" disabled>
-                    <span class="row-icon icon-chart" aria-hidden="true"></span><span><strong>Analyze</strong><small>9:42 AM</small></span><small class="record-state">Completed</small>
-                  </button>
-                  <button class="history-row" type="button" data-record="translation" aria-pressed="false" disabled>
-                    <span class="row-icon icon-translate" aria-hidden="true">A</span><span><strong>Translate</strong><small>9:41 AM</small></span><small class="record-state">Completed</small>
-                  </button>
+              <div class="history-list-screen" data-history-list hidden>
+                <header class="history-toolbar">
+                  <div class="history-toolbar-inner"><h3>History</h3><span class="history-gear" aria-hidden="true"></span></div>
+                </header>
+                <div class="history-list-content">
+                  <div class="history-day">
+                    <h4><time datetime="2026-12-01">Tue, Dec 1, 2026</time></h4>
+                    <button class="history-chat-row" type="button" data-history-open="checkout" data-started="Dec 1, 9:42 AM" data-draft="What stands out in this screenshot?" disabled>
+                      <span class="history-image history-list-thumb" aria-hidden="true"><span class="history-list-metrics"><span>3.2%</span><span>2.4%</span></span></span>
+                      <span class="history-row-copy"><strong>Compare these two days.</strong><small>The biggest drop was at payment, from 91% to 73%.</small></span>
+                      <time datetime="09:43">9:43 AM</time>
+                      <span class="history-chevron" aria-hidden="true"></span>
+                    </button>
+                  </div>
+                  <div class="history-day">
+                    <h4><time datetime="2026-11-30">Mon, Nov 30, 2026</time></h4>
+                    <button class="history-chat-row" type="button" data-history-open="translation" data-started="Nov 30, 4:12 PM" data-draft="What does this passage say about the wind?" disabled>
+                      <span class="history-image history-list-thumb history-text-image" aria-hidden="true" lang="ja">八方池の朝</span>
+                      <span class="history-row-copy"><strong>Translate to English.</strong><small>On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.</small></span>
+                      <time datetime="16:12">4:12 PM</time>
+                      <span class="history-chevron" aria-hidden="true"></span>
+                    </button>
+                  </div>
                 </div>
-                <div class="history-panels">
-                  <div class="history-detail" data-record-panel="analysis">
-                    <div class="record-heading"><div><h3>Analysis</h3><p>Codex · Completed</p></div></div>
-                    <div class="record-answer">Conversion fell to 2.4% on Friday, down 0.8 percentage points from Thursday. Check traffic sources and checkout errors.</div>
-                    <div class="record-fields">
-                      <div><span>Screenshot</span><div class="record-image record-chart" role="img" aria-label="Bar chart of checkout conversion over seven days"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-                      <div><span>Additional context</span><p>Why did conversion dip on Friday?</p></div>
+              </div>
+              <div class="history-conversation-screen" data-history-conversation>
+                <header class="history-toolbar history-chat-toolbar">
+                  <button class="history-icon-button history-back" type="button" data-history-step="list" aria-label="Back to history" disabled><span class="history-chevron" aria-hidden="true"></span></button>
+                  <div class="history-chat-title"><h3 data-history-title>Compare these two days.</h3><p data-history-started>Dec 1, 9:42 AM</p></div>
+                  <span class="history-gear" aria-hidden="true"></span>
+                </header>
+                <div class="history-conversation-body">
+                  <aside class="history-board" aria-label="Screenshots">
+                    <div class="history-column-heading"><h4>Screenshots</h4><span data-history-count>3</span></div>
+                    <div class="history-board-groups" data-history-content="checkout">
+                      <div class="history-board-turn">
+                        <p>Turn 1</p>
+                        <div class="history-pin-grid">
+                          <button class="history-pin" type="button" data-history-pin="1" data-turn="1" aria-label="Preview screenshot 1, Thursday conversion" disabled>
+                            <span class="history-image" aria-hidden="true"><span class="history-metric-crop"><span>Thursday</span><strong>3.2%</strong></span></span>
+                            <span class="history-pin-label"><span class="history-pin-icon" aria-hidden="true"></span>#1</span>
+                          </button>
+                          <button class="history-pin" type="button" data-history-pin="2" data-turn="1" aria-label="Preview screenshot 2, Friday conversion" disabled>
+                            <span class="history-image" aria-hidden="true"><span class="history-metric-crop"><span>Friday</span><strong>2.4%</strong></span></span>
+                            <span class="history-pin-label"><span class="history-pin-icon" aria-hidden="true"></span>#2</span>
+                          </button>
+                        </div>
+                      </div>
+                      <div class="history-board-turn">
+                        <p>Turn 2</p>
+                        <div class="history-pin-grid">
+                          <button class="history-pin" type="button" data-history-pin="3" data-turn="2" aria-label="Preview screenshot 3, checkout funnel" disabled>
+                            <span class="history-image" aria-hidden="true"><span class="funnel-thumbnail"><i></i><i></i><i></i></span></span>
+                            <span class="history-pin-label"><span class="history-pin-icon" aria-hidden="true"></span>#3</span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div class="history-detail" data-record-panel="translation" hidden>
-                    <div class="record-heading"><div><h3>Translation</h3><p>Codex · Completed</p></div></div>
-                    <div class="record-answer">On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.</div>
-                    <div class="record-fields">
-                      <div><span>Screenshot</span><p class="record-snippet" lang="ja">朝の八方池では、風が止むと水面に白馬の山並みが映ります。</p></div>
-                      <div><span>Additional context</span><p>Translate to English.</p></div>
+                    <div class="history-board-groups" data-history-content="translation" hidden>
+                      <div class="history-pin-grid">
+                        <button class="history-pin" type="button" data-history-pin="1" data-turn="1" aria-label="Preview screenshot 1, Japanese passage" disabled>
+                          <span class="history-image history-text-image" lang="ja" aria-hidden="true"><span>朝の八方池では、風が止むと水面に白馬の山並みが映ります。</span></span>
+                          <span class="history-pin-label"><span class="history-pin-icon" aria-hidden="true"></span>#1</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div class="history-detail" data-record-panel="followup" hidden>
-                    <div class="record-heading"><div><h3>Conversation</h3><p>Codex · Completed</p></div></div>
-                    <div class="record-answer">The biggest drop was at payment, from 91% to 73%.</div>
-                    <div class="record-fields">
-                      <div><span>Screenshot</span><div class="record-image record-funnel" role="img" aria-label="Checkout funnel bar chart"><i></i><i></i><i></i></div></div>
-                      <div><span>Additional context</span><p>Where did most shoppers drop off?</p></div>
+                  </aside>
+                  <div class="history-thread">
+                    <div class="history-column-heading"><h4>Chat history</h4></div>
+                    <div class="history-transcript" data-history-content="checkout">
+                      <article class="history-message" data-history-turn="1">
+                        <div class="history-message-meta"><span>Analyze</span><span>Turn 1</span><time datetime="09:42">9:42 AM</time></div>
+                        <p class="history-question">Compare these two days.</p>
+                        <div class="history-answer"><strong>Codex</strong><p>Conversion fell from 3.2% (1) to 2.4% (2), a drop of 0.8 percentage points.</p></div>
+                      </article>
+                      <article class="history-message" data-history-turn="2">
+                        <div class="history-message-meta"><span>Follow-up</span><span>Turn 2</span><time datetime="09:43">9:43 AM</time></div>
+                        <p class="history-question">Where did most shoppers drop off?</p>
+                        <div class="history-answer"><strong>Codex</strong><p>The biggest drop was at payment, from 91% to 73%.</p></div>
+                      </article>
+                    </div>
+                    <div class="history-transcript" data-history-content="translation" hidden>
+                      <article class="history-message" data-history-turn="1">
+                        <div class="history-message-meta"><span>Translate</span><span>Turn 1</span><time datetime="16:12">4:12 PM</time></div>
+                        <p class="history-question">Translate to English.</p>
+                        <div class="history-answer"><strong>Codex</strong><p>On still mornings at Happo Pond, the Hakuba peaks are reflected in the water.</p></div>
+                      </article>
+                    </div>
+                    <div class="history-composer">
+                      <span class="history-reference" data-history-reference hidden>
+                        <span class="history-photo-icon" aria-hidden="true"></span>
+                        <span data-history-reference-label>Turn 1 · #2</span>
+                        <button class="history-icon-button history-close" type="button" data-history-step="conversation" aria-label="Clear screenshot reference" disabled></button>
+                      </span>
+                      <div class="history-editor">
+                        <span class="history-placeholder" data-history-placeholder>Ask a follow-up. Type @ to pick a selection.</span>
+                        <span data-history-draft hidden>What stands out in this screenshot?</span>
+                        <span class="history-editor-agent">Codex</span>
+                        <span class="history-send-icon" aria-hidden="true"></span>
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
+              <section class="history-preview-layer" data-history-preview aria-labelledby="history-preview-title" hidden>
+                <div class="history-preview-sheet">
+                  <header class="history-preview-heading">
+                    <h4 id="history-preview-title">#2</h4>
+                    <button class="history-preview-ask" type="button" data-history-step="reference" disabled>Ask about this screenshot</button>
+                    <button class="history-icon-button history-close" type="button" data-history-step="conversation" aria-label="Close screenshot preview" disabled></button>
+                  </header>
+                  <div class="history-preview-image" data-history-preview-image role="img"></div>
+                </div>
+              </section>
             </div>
           </div>
           <figcaption class="demo-caption">
-            <span class="demo-caption-label">History<span class="caption-divider"></span>Interactive</span>
-            <span class="demo-status" data-step-caption aria-hidden="true">Review a past analysis</span>
-            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the history demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
+            <span class="demo-caption-label">History<span class="caption-divider"></span>Sample chat</span>
+            <span class="demo-status" data-step-caption aria-hidden="true">Review the saved conversation</span>
           </figcaption>
         </figure>
       </div>
@@ -339,17 +440,11 @@
           <figcaption class="demo-caption">
             <span class="demo-caption-label">Agents<span class="caption-divider"></span>Interactive</span>
             <span class="demo-status" data-step-caption aria-hidden="true">Codex CLI</span>
-            <button class="replay-button" type="button" data-replay hidden aria-label="Replay the agent settings demo"><i class="play-mark" aria-hidden="true"></i>Replay</button>
           </figcaption>
         </figure>
       </div>
     </section>
 
-    <section class="closing shell" aria-labelledby="closing-title">
-      <span class="lens-mark closing-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <h2 id="closing-title">FrameLens for macOS</h2>
-      <a class="button button-primary" href="#capture" data-replay-all><i class="play-mark" aria-hidden="true"></i>Replay all demos</a>
-    </section>
   </main>
 
   <footer class="site-footer shell">

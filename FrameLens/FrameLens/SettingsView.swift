@@ -53,7 +53,6 @@ struct SettingsView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
-        .tint(.indigo)
     }
 
     private var selectedPane: Binding<SettingsPane?> {
@@ -206,7 +205,7 @@ struct SettingsView: View {
         HStack(alignment: .center, spacing: labelSpacing) {
             Image(systemName: symbol)
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.indigo)
+                .foregroundStyle(.secondary)
                 .frame(width: iconWidth, height: 22)
                 .accessibilityHidden(true)
             Text(title)
@@ -245,7 +244,9 @@ private struct AgentCLIModelEditor: View {
                     loadModels: provider == .codex ? { try await agents.listModels(for: .codex) } : nil
                 )
                 if let issue {
-                    Text(issue).font(.caption).foregroundStyle(.red)
+                    Label(issue, systemImage: "exclamationmark.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 HStack {
                     Spacer()
@@ -332,14 +333,14 @@ private struct AgentAPIEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
 
                 if let issue {
-                    Text(issue)
+                    Label(issue, systemImage: "exclamationmark.circle")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
                     if hasSavedKey {
-                        Button(L10n.agentRemoveAPIKey, role: .destructive, action: removeKey)
+                        Button(L10n.agentRemoveAPIKey, action: removeKey)
                             .buttonStyle(.bordered)
                     }
                     Spacer()

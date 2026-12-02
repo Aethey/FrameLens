@@ -32,7 +32,7 @@ nonisolated enum CodexChat {
             let directory = try workspace(for: conversationID)
             let items = try turns.flatMap { turn -> [[String: Any]] in
                 if let reason = connection.stopReason { throw reason }
-                let text = turn.input.transcriptText + turn.input.frameTimeline
+                let text = turn.input.transcriptText + turn.input.imageContext
                 var input: [[String: String]] = [["type": "input_text", "text": text]]
                 for image in try turn.input.preparedImages() {
                     if let reason = connection.stopReason { throw reason }

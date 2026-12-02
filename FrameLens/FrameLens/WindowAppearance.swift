@@ -40,13 +40,12 @@ struct WindowSurface<Content: View>: View {
 
 struct WindowSidebarIcon: View {
     let symbol: String
-    var tint: Color = .indigo
 
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: 14, weight: .medium))
             .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(tint)
+            .foregroundStyle(.secondary)
             .frame(width: 22, height: 24)
             .accessibilityHidden(true)
     }

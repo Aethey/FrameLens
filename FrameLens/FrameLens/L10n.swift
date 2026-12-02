@@ -82,6 +82,7 @@ nonisolated enum L10n {
     static var analyze: String { text("analyze") }
     static var appName: String { text("appName") }
     static var cancel: String { text("cancel") }
+    static var captureAddSelection: String { text("captureAddSelection") }
     static var captureAgain: String { text("captureAgain") }
     static var captureClose: String { text("captureClose") }
     static var captureCloseHelp: String { text("captureCloseHelp") }
@@ -98,6 +99,8 @@ nonisolated enum L10n {
     static var capturePermissionRequired: String { text("capturePermissionRequired") }
     static var captureRegion: String { text("captureRegion") }
     static var captureResultSaveFailed: String { text("captureResultSaveFailed") }
+    static var captureScreenshotPreviewHelp: String { text("captureScreenshotPreviewHelp") }
+    static var captureSelectionPreview: String { text("captureSelectionPreview") }
     static var captureTimedOut: String { text("captureTimedOut") }
     static var captureTooSmall: String { text("captureTooSmall") }
     static var chatAttachScreenshot: String { text("chatAttachScreenshot") }
@@ -112,7 +115,9 @@ nonisolated enum L10n {
     static var chatOpenCodex: String { text("chatOpenCodex") }
     static var chatOpeningCodex: String { text("chatOpeningCodex") }
     static var chatRemoveScreenshot: String { text("chatRemoveScreenshot") }
-    static var chatReplaceScreenshot: String { text("chatReplaceScreenshot") }
+    static func chatSelectionUnresolved(_ reference: String) -> String {
+        String(format: text("chatSelectionUnresolved"), arguments: [reference])
+    }
     static var chatSend: String { text("chatSend") }
     static var chatTitle: String { text("chatTitle") }
     static func chatWorking(_ agent: String) -> String {
@@ -124,14 +129,23 @@ nonisolated enum L10n {
     static var copy: String { text("copy") }
     static var customAPIName: String { text("customAPIName") }
     static var geminiName: String { text("geminiName") }
+    static var historyBoardHelp: String { text("historyBoardHelp") }
+    static var historyBoardTitle: String { text("historyBoardTitle") }
+    static func historyCaptureTurn(_ turn: String) -> String {
+        String(format: text("historyCaptureTurn"), arguments: [turn])
+    }
     static var historyChooseRecord: String { text("historyChooseRecord") }
+    static var historyClearSelection: String { text("historyClearSelection") }
+    static var historyConversationList: String { text("historyConversationList") }
     static var historyDatabaseDetails: String { text("historyDatabaseDetails") }
     static var historyDatabaseError: String { text("historyDatabaseError") }
     static var historyEmpty: String { text("historyEmpty") }
     static var historyEmptyDescription: String { text("historyEmptyDescription") }
+    static var historyFocusSelection: String { text("historyFocusSelection") }
     static var historyInterruptedReason: String { text("historyInterruptedReason") }
     static var historyMenu: String { text("historyMenu") }
     static var historyNote: String { text("historyNote") }
+    static var historyOriginalCapture: String { text("historyOriginalCapture") }
     static func historyRequestID(_ id: String) -> String {
         String(format: text("historyRequestID"), arguments: [id])
     }

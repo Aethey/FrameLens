@@ -71,6 +71,12 @@ nonisolated struct CodexAgent: LocalScreenshotAgent {
                 arguments += ["--image", attachment.path]
             }
         }
+        for selection in request.input.referencedSelections {
+            try Task.checkCancellation()
+            let attachment = workspace.appendingPathComponent("\(request.id.uuidString)-selection-\(selection.number).png")
+            try selection.png.write(to: attachment, options: .atomic)
+            arguments += ["--image", attachment.path]
+        }
 
         // Codex reads the prompt from redirected stdin. A trailing "-" can become an image path.
         let reply = try await cli.run(

@@ -9,6 +9,8 @@ private let cardRadius: CGFloat = 16
 private let captureCardWidth: CGFloat = 374
 private let noteHeight: CGFloat = 56
 private let glassControlHeight: CGFloat = 26
+private let screenshotViewerPadding: CGFloat = 14
+private let screenshotViewerSpacing: CGFloat = 10
 
 struct CaptureChatRoute {
     let provider: AgentProvider
@@ -62,13 +64,18 @@ final class CaptureCardState {
         if !turns.isEmpty { return CGSize(width: 440, height: 476) }
         let height: CGFloat = switch phase {
         case .capturing, .working: 62
-        case .ready, .result: 158
+        case .ready, .result: 224
         case .failure: 132
         }
         return CGSize(width: captureCardWidth, height: height + (chatIssue == nil ? 0 : 54))
     }
 
     var hasMedia: Bool { image != nil || recording != nil }
+
+    var nextSelectionNumber: Int {
+        let lastCapture = turns.last { !$0.input.selections.isEmpty }
+        return (lastCapture?.input.selections.last?.number ?? 0) + 1
+    }
 
     var chatControlsDisabled: Bool {
         if case .working = phase { return true }
@@ -90,6 +97,7 @@ final class CaptureCardWindow: NSObject, NSWindowDelegate {
     private let panel: AccessoryPanel
     private let card: CaptureCardState
     private let onBackgroundEscape: (Bool) -> Bool
+    private var screenshotPanel: AccessoryPanel?
     private var side: Side?
     private var suspended = false
     private weak var suspendedEditor: NoteTextView?
@@ -109,7 +117,13 @@ final class CaptureCardWindow: NSObject, NSWindowDelegate {
         )
         super.init()
         panel.delegate = self
-        panel.onEscape = onClose
+        panel.onEscape = { [weak self] in
+            if let self {
+                if self.closeScreenshotPreview() { return }
+                if let editor = self.panel.firstResponder as? NoteTextView, editor.mentions?.dismiss() == true { return }
+            }
+            onClose()
+        }
         panel.appearance = NSAppearance(named: .darkAqua)
 
         let material = NSVisualEffectView()
@@ -189,9 +203,50 @@ final class CaptureCardWindow: NSObject, NSWindowDelegate {
         if panel.isVisible, !suspended { _ = onBackgroundEscape(true) }
     }
 
+    func showScreenshotPreview(_ image: NSImage) {
+        guard panel.isVisible, !suspended, let screen = panel.screen ?? NSScreen.main,
+              image.size.width > 0, image.size.height > 0 else { return }
+        let available = screen.visibleFrame.insetBy(dx: 28, dy: 28)
+        let horizontalPadding = screenshotViewerPadding * 2
+        let verticalPadding = horizontalPadding + glassControlHeight + screenshotViewerSpacing
+        guard available.width > horizontalPadding, available.height > verticalPadding else { return }
+        let scale = min(
+            2,
+            (available.width - horizontalPadding) / image.size.width,
+            (available.height - verticalPadding) / image.size.height
+        )
+        let width = min(available.width, max(260, ceil(image.size.width * scale + horizontalPadding)))
+        let height = min(available.height, max(160, ceil(image.size.height * scale + verticalPadding)))
+        let frame = CGRect(x: available.midX - width / 2, y: available.midY - height / 2, width: width, height: height)
+
+        screenshotPanel?.orderOut(nil)
+        let preview = AccessoryPanel(frame: frame, level: panel.level, shadow: true)
+        let close: () -> Void = { [weak self] in _ = self?.closeScreenshotPreview() }
+        preview.appearance = panel.appearance
+        preview.delegate = self
+        preview.onEscape = close
+        let hosting = ClickableHostingView(rootView: CaptureScreenshotViewer(image: image, onClose: close))
+        hosting.sizingOptions = []
+        preview.contentView = hosting
+        screenshotPanel = preview
+        preview.orderFrontRegardless()
+        preview.makeKey()
+    }
+
+    @discardableResult
+    func closeScreenshotPreview() -> Bool {
+        guard let screenshotPanel else { return false }
+        let restoreKey = screenshotPanel.isKeyWindow && panel.isVisible && !suspended
+        self.screenshotPanel = nil
+        screenshotPanel.orderOut(nil)
+        if restoreKey { panel.makeKey() }
+        return true
+    }
+
     func dismiss() {
         card.player?.pause()
         panel.orderOut(nil)
+        closeScreenshotPreview()
         _ = onBackgroundEscape(false)
     }
 
@@ -231,6 +286,7 @@ struct CaptureCardView: View {
     let onClose: () -> Void
     let onCancel: (UUID) -> Void
     let onAttach: () -> Void
+    let onPreviewScreenshot: (NSImage) -> Void
     let onOpenCodex: () -> Void
     let pendingHistoryWrite: (UUID) -> Bool
     let onRetryHistory: () -> Void
@@ -320,7 +376,7 @@ struct CaptureCardView: View {
                 actionButton(ScreenshotAction.translate.title) {
                     onRun(.translate)
                 }
-                actionButton(ScreenshotAction.analyze.title, emphasized: true) {
+                actionButton(L10n.chatSend, emphasized: true) {
                     onRun(.analyze)
                 }
             }
@@ -388,7 +444,8 @@ struct CaptureCardView: View {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     ForEach(card.turns) { turn in
                         CaptureChatExchange(
-                            turn: turn, savePending: pendingHistoryWrite(turn.id), onRetryHistory: onRetryHistory
+                            turn: turn, savePending: pendingHistoryWrite(turn.id),
+                            onRetryHistory: onRetryHistory, onPreviewScreenshot: onPreviewScreenshot
                         )
                         .id(turn.id)
                     }
@@ -440,23 +497,14 @@ struct CaptureCardView: View {
 
     private var followUpComposer: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if let png = card.attachment?.png {
-                HStack(spacing: 8) {
-                    CaptureScreenshotPreview(png: png, width: 48, height: 30)
-                    Text(L10n.chatAttachment)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    actionButton(L10n.chatRemoveScreenshot) { card.attachment = nil }
-                }
-                .disabled(card.chatControlsDisabled)
-            }
             editor(
                 $card.followUp, hint: L10n.chatInputHint, label: L10n.chatInputHint,
                 editable: !card.chatControlsDisabled, isFollowUp: true
             )
             HStack(spacing: 8) {
-                actionButton(card.attachment == nil ? L10n.chatAttachScreenshot : L10n.chatReplaceScreenshot, action: onAttach)
+                if card.attachment == nil {
+                    actionButton(L10n.chatAttachScreenshot, action: onAttach)
+                }
                 Spacer(minLength: 0)
                 actionButton(retryingAction == .followUp ? L10n.retry : L10n.chatSend, emphasized: true) { onRun(.followUp) }
                     .disabled(card.attachment == nil && card.followUp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -468,20 +516,15 @@ struct CaptureCardView: View {
     private func editor(
         _ text: Binding<String>, hint: String, label: String, editable: Bool = true, isFollowUp: Bool = false
     ) -> some View {
-        ZStack(alignment: .topLeading) {
-            if text.wrappedValue.isEmpty {
-                Text(hint)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 7)
-                    .padding(.horizontal, 9)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            CaptureNoteEditor(text: text, label: label, editable: editable, isFollowUp: isFollowUp)
-        }
-        .frame(height: noteHeight)
-        .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 9))
+        let capture = isFollowUp ? card.attachment : card.image
+        let selections = capture?.selections ?? []
+        let references = NumberedSelection.referenceIndex(for: card.turns.flatMap { $0.input.selections } + selections)
+        let onRemoveSelections: (() -> Void)? = isFollowUp ? { card.attachment = nil } : nil
+        return CaptureMessageEditor(
+            text: text, hint: hint, label: label, editable: editable, isFollowUp: isFollowUp,
+            selections: selections, references: references, onPreviewScreenshot: onPreviewScreenshot,
+            onAddSelection: isFollowUp ? onAttach : onReselect, onRemoveSelections: onRemoveSelections
+        )
     }
 
     private func header<Actions: View>(
@@ -497,7 +540,7 @@ struct CaptureCardView: View {
             Spacer(minLength: 0)
             HStack(spacing: 6) {
                 actions()
-                closeButton
+                CaptureCloseButton(action: onClose)
             }
             .frame(height: glassControlHeight)
         }
@@ -506,17 +549,6 @@ struct CaptureCardView: View {
     private func actionButton(_ title: String, emphasized: Bool = false, action: @escaping () -> Void) -> some View {
         Button(title, action: action)
             .buttonStyle(CaptureGlassButtonStyle(emphasized: emphasized))
-    }
-
-    private var closeButton: some View {
-        Button(action: onClose) {
-            CaptureCloseMark()
-                .stroke(.white.opacity(0.88), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
-                .frame(width: 8, height: 8)
-        }
-        .buttonStyle(CaptureGlassButtonStyle(compact: true))
-        .help(Text(L10n.captureCloseHelp))
-        .accessibilityLabel(Text(L10n.captureClose))
     }
 
     @ViewBuilder
@@ -564,6 +596,7 @@ private struct CaptureChatExchange: View {
     let turn: ChatTurn
     let savePending: Bool
     let onRetryHistory: () -> Void
+    let onPreviewScreenshot: (NSImage) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -571,7 +604,10 @@ private struct CaptureChatExchange: View {
                 Spacer(minLength: 32)
                 VStack(alignment: .trailing, spacing: 6) {
                     if let png = turn.input.png {
-                        CaptureScreenshotPreview(png: png, width: 180, height: 88)
+                        CaptureScreenshotPreview(png: png, width: 180, height: 88, onOpen: onPreviewScreenshot)
+                    }
+                    if !turn.input.selections.isEmpty {
+                        NumberedSelectionRow(selections: turn.input.selections, action: .preview(onPreviewScreenshot))
                     }
                     Text(turn.input.transcriptText)
                         .font(.subheadline)
@@ -602,6 +638,7 @@ private struct CaptureScreenshotPreview: View {
     let png: Data
     let width: CGFloat
     let height: CGFloat
+    let onOpen: (NSImage) -> Void
 
     var body: some View {
         if let image = NSImage(data: png) {
@@ -610,8 +647,73 @@ private struct CaptureScreenshotPreview: View {
                 .scaledToFit()
                 .frame(maxWidth: width, maxHeight: height)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) { onOpen(image) }
+                .help(Text(L10n.captureScreenshotPreviewHelp))
+                .accessibilityLabel(Text(L10n.historyScreenshot))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onOpen(image) }
+        }
+    }
+}
+
+private struct CaptureScreenshotViewer: View {
+    let image: NSImage
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: screenshotViewerSpacing) {
+            HStack {
+                Text(L10n.historyScreenshotHeading)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                CaptureCloseButton(action: onClose)
+            }
+            .frame(height: glassControlHeight)
+
+            Image(nsImage: image)
+                .resizable()
+                .scaledToFit()
+                .background { transparencyGrid }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(Text(L10n.historyScreenshot))
         }
+        .padding(screenshotViewerPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(white: 0.09), in: RoundedRectangle(cornerRadius: cardRadius, style: .continuous))
+    }
+
+    private var transparencyGrid: some View {
+        Canvas(opaque: true) { context, size in
+            let tile: CGFloat = 12
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.16)))
+            var squares = Path()
+            let rows = Int(ceil(size.height / tile))
+            let columns = Int(ceil(size.width / tile))
+            for row in 0..<rows {
+                for column in stride(from: row % 2, to: columns, by: 2) {
+                    squares.addRect(CGRect(x: CGFloat(column) * tile, y: CGFloat(row) * tile, width: tile, height: tile))
+                }
+            }
+            context.fill(squares, with: .color(Color(white: 0.22)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct CaptureCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            CaptureCloseMark()
+                .stroke(.white.opacity(0.88), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+                .frame(width: 8, height: 8)
+        }
+        .buttonStyle(CaptureGlassButtonStyle(compact: true))
+        .help(Text(L10n.captureCloseHelp))
+        .accessibilityLabel(Text(L10n.captureClose))
     }
 }
 
@@ -751,11 +853,118 @@ private struct CaptureGlow: View {
     }
 }
 
+private struct CaptureMessageEditor: View {
+    @Binding var text: String
+    let hint: String
+    let label: String
+    let editable: Bool
+    let isFollowUp: Bool
+    let selections: [NumberedSelection]
+    let references: [Int: NumberedSelection]
+    let onPreviewScreenshot: (NSImage) -> Void
+    let onAddSelection: () -> Void
+    let onRemoveSelections: (() -> Void)?
+    @State private var mentions = CaptureNoteMentions()
+
+    var body: some View {
+        let choices = editable && !text.isEmpty ? mentions.query?.choices(in: references) ?? [] : []
+        VStack(alignment: .leading, spacing: 7) {
+            if !choices.isEmpty || !selections.isEmpty {
+                HStack(spacing: 8) {
+                    if !choices.isEmpty {
+                        NumberedSelectionRow(selections: choices, action: .choose { _ = mentions.choose($0) })
+                    } else {
+                        NumberedSelectionRow(selections: selections, action: .preview(onPreviewScreenshot))
+                            .accessibilityElement(children: .contain)
+                            .accessibilityLabel(Text(isFollowUp ? L10n.chatAttachment : L10n.captureSelectionPreview))
+                    }
+                    if !selections.isEmpty {
+                        VStack(alignment: .trailing, spacing: 5) {
+                            Button(L10n.captureAddSelection, action: onAddSelection)
+                            if let onRemoveSelections {
+                                Button(L10n.chatRemoveScreenshot, action: onRemoveSelections)
+                            }
+                        }
+                        .buttonStyle(CaptureGlassButtonStyle())
+                        .fixedSize(horizontal: true, vertical: false)
+                        .disabled(!editable)
+                    }
+                }
+            }
+            ZStack(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(hint)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 7)
+                        .padding(.horizontal, 9)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                CaptureNoteEditor(
+                    text: $text, label: label, editable: editable, isFollowUp: isFollowUp,
+                    mentions: mentions, references: references
+                )
+            }
+            .frame(height: noteHeight)
+            .background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 9))
+        }
+    }
+}
+
+@Observable
+private final class CaptureNoteMentions {
+    private(set) var query: SelectionMentionQuery?
+    @ObservationIgnored weak var editor: NoteTextView?
+    @ObservationIgnored var references: [Int: NumberedSelection] = [:]
+    @ObservationIgnored private var dismissedQuery: SelectionMentionQuery?
+
+    func update(from editor: NoteTextView) {
+        let active = editor.isEditable && !editor.hasMarkedText()
+            ? SelectionMentionQuery(text: editor.string, selection: editor.selectedRange())
+            : nil
+        if active != dismissedQuery { dismissedQuery = nil }
+        query = active == dismissedQuery ? nil : active
+    }
+
+    func dismiss() -> Bool {
+        guard let query, let editor, editor.isEditable,
+              SelectionMentionQuery(text: editor.string, selection: editor.selectedRange()) == query,
+              !query.choices(in: references).isEmpty else { return false }
+        dismissedQuery = query
+        self.query = nil
+        return true
+    }
+
+    func chooseFirst() -> Bool {
+        guard let first = query?.choices(in: references).first else { return false }
+        return choose(first.number)
+    }
+
+    @discardableResult
+    func choose(_ number: Int) -> Bool {
+        guard references[number] != nil, let query, let editor, editor.isEditable, !editor.hasMarkedText(),
+              SelectionMentionQuery(text: editor.string, selection: editor.selectedRange()) == query,
+              let edit = query.edit(for: number, in: editor.string), let storage = editor.textStorage else { return false }
+        editor.window?.makeKey()
+        editor.window?.makeFirstResponder(editor)
+        guard editor.shouldChangeText(in: query.range, replacementString: edit.replacement) else { return false }
+        storage.replaceCharacters(in: query.range, with: edit.replacement)
+        editor.setSelectedRange(edit.caret)
+        dismissedQuery = SelectionMentionQuery(text: editor.string, selection: edit.caret)
+        self.query = nil
+        editor.didChangeText()
+        return true
+    }
+}
+
 private struct CaptureNoteEditor: NSViewRepresentable {
     @Binding var text: String
     let label: String
     let editable: Bool
     let isFollowUp: Bool
+    let mentions: CaptureNoteMentions
+    let references: [Int: NumberedSelection]
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView(frame: CGRect(x: 0, y: 0, width: captureCardWidth - 26, height: noteHeight))
@@ -767,6 +976,9 @@ private struct CaptureNoteEditor: NSViewRepresentable {
 
         let editor = NoteTextView(frame: CGRect(origin: .zero, size: scroll.contentSize))
         editor.isFollowUp = isFollowUp
+        editor.isEditable = editable
+        editor.mentions = mentions
+        mentions.editor = editor
         editor.minSize = CGSize(width: 0, height: noteHeight)
         editor.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         editor.isVerticallyResizable = true
@@ -784,6 +996,10 @@ private struct CaptureNoteEditor: NSViewRepresentable {
         editor.font = .systemFont(ofSize: 13)
         editor.textColor = .labelColor
         editor.insertionPointColor = .labelColor
+        editor.selectedTextAttributes = [
+            .backgroundColor: NSColor(white: 0.32, alpha: 1),
+            .foregroundColor: NSColor.white,
+        ]
         editor.setAccessibilityLabel(label)
         editor.string = text
         editor.delegate = context.coordinator
@@ -793,9 +1009,14 @@ private struct CaptureNoteEditor: NSViewRepresentable {
 
     func updateNSView(_ view: NSScrollView, context: Context) {
         context.coordinator.text = $text
+        mentions.references = references
         if let editor = view.documentView as? NSTextView {
             if editor.isEditable != editable { editor.isEditable = editable }
-            if editor.string != text, !editor.hasMarkedText() { editor.string = text }
+            if editor.string != text, !editor.hasMarkedText() {
+                context.coordinator.applyingExternalText = true
+                editor.string = text
+                context.coordinator.applyingExternalText = false
+            }
         }
     }
 
@@ -805,19 +1026,32 @@ private struct CaptureNoteEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
+        var applyingExternalText = false
 
         init(text: Binding<String>) { self.text = text }
 
         func textDidChange(_ notification: Notification) {
-            if let editor = notification.object as? NSTextView {
-                text.wrappedValue = editor.string
-            }
+            guard !applyingExternalText, let editor = notification.object as? NoteTextView else { return }
+            text.wrappedValue = editor.string
+            editor.mentions?.update(from: editor)
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard !applyingExternalText, let editor = notification.object as? NoteTextView else { return }
+            editor.mentions?.update(from: editor)
+        }
+
+        func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+            guard commandSelector == #selector(NSResponder.insertTab(_:)), !textView.hasMarkedText(),
+                  let editor = textView as? NoteTextView else { return false }
+            return editor.mentions?.chooseFirst() == true
         }
     }
 }
 
 private final class NoteTextView: NSTextView {
     var isFollowUp = false
+    weak var mentions: CaptureNoteMentions?
 
     override var needsPanelToBecomeKey: Bool { true }
 

@@ -81,6 +81,7 @@ final class AnalysisRecord {
     var codexThreadID: String?
     var statusCode: String
     @Attribute(.externalStorage) var screenshot: Data
+    @Attribute(.externalStorage) var selectionArchive: Data? = nil
     var note: String?
     var result: String?
     var errorMessage: String?
@@ -97,14 +98,31 @@ final class AnalysisRecord {
         agentCode.flatMap(AgentProvider.init(rawValue:)) ?? .codex
     }
 
-    init(id: UUID, conversationID: UUID, input: ChatInput, provider: AgentProvider) {
+    var historyConversationID: UUID { conversationID ?? id }
+
+    var capturedSelections: [NumberedSelection] {
+        guard let selectionArchive else { return [] }
+        let decoder = PropertyListDecoder()
+        if let selections = try? decoder.decode([NumberedSelection].self, from: selectionArchive) {
+            return selections
+        }
+        let legacyImages = (try? decoder.decode([Data].self, from: selectionArchive)) ?? []
+        return legacyImages.enumerated().map { index, png in
+            NumberedSelection(number: index + 1, png: png)
+        }
+    }
+
+    init(id: UUID, conversationID: UUID, input: ChatInput, provider: AgentProvider, capture: CapturedImage? = nil) {
         self.id = id
         createdAt = .now
         self.conversationID = conversationID
         actionCode = input.action.rawValue
         agentCode = provider.rawValue
         statusCode = RequestStatus.running.rawValue
-        screenshot = input.png ?? Data()
+        screenshot = capture?.png ?? Data()
+        if let capture {
+            selectionArchive = try? PropertyListEncoder().encode(capture.selections)
+        }
         note = input.note
     }
 
@@ -114,6 +132,65 @@ final class AnalysisRecord {
         result = outcome.result
         errorMessage = outcome.error
         codexThreadID = outcome.codexThreadID
+    }
+}
+
+struct HistoryConversation: Identifiable {
+    let id: UUID
+    let first: AnalysisRecord
+    let last: AnalysisRecord
+    let records: [AnalysisRecord]
+
+    static func grouped(_ records: [AnalysisRecord]) -> [Self] {
+        let grouped = Dictionary(grouping: records, by: \.historyConversationID)
+        var seen: Set<UUID> = []
+        return records.reversed().compactMap { last in
+            let id = last.historyConversationID
+            guard seen.insert(id).inserted, let records = grouped[id], let first = records.first else { return nil }
+            return Self(id: id, first: first, last: last, records: records)
+        }
+    }
+
+    var captures: [HistoryCapture] {
+        records.enumerated().compactMap { index, record in
+            HistoryCapture(record: record, turn: index + 1)
+        }
+    }
+}
+
+struct HistoryCapture: Identifiable {
+    struct Pin: Identifiable {
+        struct ID: Hashable {
+            let recordID: UUID
+            let selectionNumber: Int?
+        }
+
+        let id: ID
+        let png: Data
+
+        var label: String { id.selectionNumber.map { "#\($0)" } ?? L10n.historyOriginalCapture }
+    }
+
+    let id: UUID
+    let turn: Int
+    let screenshot: Data
+    let pins: [Pin]
+
+    init?(record: AnalysisRecord, turn: Int) {
+        let screenshot = record.screenshot
+        guard !screenshot.isEmpty else { return nil }
+        let recordID = record.id
+        let selections = record.capturedSelections
+        id = recordID
+        self.turn = turn
+        self.screenshot = screenshot
+        if !selections.isEmpty {
+            pins = selections.map { selection in
+                Pin(id: .init(recordID: recordID, selectionNumber: selection.number), png: selection.png)
+            }
+        } else {
+            pins = [Pin(id: .init(recordID: recordID, selectionNumber: nil), png: screenshot)]
+        }
     }
 }
 
@@ -176,6 +253,27 @@ final class HistoryStore {
 
     func pendingOutcome(for id: UUID) -> AnalysisOutcome? {
         pending[id]?.outcome
+    }
+
+    func status(for record: AnalysisRecord) -> RequestStatus {
+        pendingOutcome(for: record.id)?.status ?? record.status
+    }
+
+    func completedTurns(_ records: [AnalysisRecord]) -> [ChatTurn] {
+        let firstAction = records.first?.action ?? .followUp
+        return records.enumerated().compactMap { index, record in
+            let outcome = pendingOutcome(for: record.id)
+            guard (outcome?.status ?? record.status) == .completed,
+                  let answer = outcome?.result ?? record.result else { return nil }
+            let screenshot = record.screenshot
+            let input = ChatInput(
+                action: record.action, firstAction: firstAction,
+                png: screenshot.isEmpty ? nil : screenshot, note: record.note,
+                screenshotReference: screenshot.isEmpty ? nil : .init(turn: index + 1, selectionNumber: nil),
+                selections: record.capturedSelections
+            )
+            return ChatTurn(id: record.id, input: input, answer: answer)
+        }
     }
 
     func retryPendingWrites() {

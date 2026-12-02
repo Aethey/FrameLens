@@ -24,7 +24,7 @@ final class RecordingHighlight {
         edge.path = CGPath(roundedRect: surface.bounds.insetBy(dx: margin, dy: margin),
                            cornerWidth: 4, cornerHeight: 4, transform: nil)
         edge.fillColor = NSColor.clear.cgColor
-        edge.strokeColor = NSColor(red: 0.89, green: 0.94, blue: 1, alpha: 0.83).cgColor
+        edge.strokeColor = NSColor(white: 0.91, alpha: 0.83).cgColor
         edge.lineWidth = 1.4
         edge.shadowColor = NSColor(white: 0.08, alpha: 1).cgColor
         edge.shadowOffset = .zero

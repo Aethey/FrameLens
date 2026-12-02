@@ -7,12 +7,13 @@ import SwiftUI
 final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private enum CaptureDestination {
         case initial(CaptureCardState)
+        case addition(CaptureCardState)
         case attachment(CaptureCardState)
         case replacement(CaptureCardState)
 
         var card: CaptureCardState {
             switch self {
-            case .initial(let card), .attachment(let card), .replacement(let card): card
+            case .initial(let card), .addition(let card), .attachment(let card), .replacement(let card): card
             }
         }
 
@@ -61,7 +62,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     @ObservationIgnored private var settingsWindow: NSWindow?
     @ObservationIgnored private var historyWindow: NSWindow?
     @ObservationIgnored private var selection: ScreenSelection?
-    @ObservationIgnored private var attachmentSelection: CaptureCardState?
+    @ObservationIgnored private var selectionDestination: CaptureDestination?
     @ObservationIgnored private var card: CaptureCardState?
     @ObservationIgnored private var cardWindow: CaptureCardWindow?
     @ObservationIgnored private var captureWork: CaptureWork?
@@ -70,7 +71,6 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
     @ObservationIgnored private var requests: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var shortcutHeld = false
     @ObservationIgnored private var selectionUsesShortcut = false
-    @ObservationIgnored private var selectionRecordsVideo = false
     @ObservationIgnored private var requestedScreenPermission = false
     @ObservationIgnored private var terminating = false
 
@@ -81,7 +81,10 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         installMenu()
         observeRecordingInterruptions()
         hotkey.onEvent = { [weak self] pressed in self?.handleShortcut(pressed) }
-        hotkey.onEscape = { [weak self] in self?.dismissCard() }
+        hotkey.onEscape = { [weak self] in
+            guard let self else { return }
+            if self.cardWindow?.closeScreenshotPreview() != true { self.dismissCard() }
+        }
         setShortcut(shortcut)
         refreshScreenPermission()
         agents.onReady = { [weak self] in
@@ -211,6 +214,73 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         request.cancel()
     }
 
+    func sendHistoryMessage(
+        _ note: String, conversationID: UUID, history: [ChatTurn],
+        png: Data?, reference: ScreenshotReference?
+    ) -> String? {
+        guard !terminating else { return L10n.historyInterruptedReason }
+        guard let store = historyStore else { return historyIssue ?? L10n.historyDatabaseError }
+        let input: ChatInput
+        do {
+            input = try ChatInput(
+                action: .followUp, firstAction: history.first?.input.action ?? .followUp,
+                png: png, note: note, screenshotReference: reference
+            ).resolvingSelectionMentions(in: history)
+        } catch {
+            return error.localizedDescription
+        }
+
+        let provider = agents.provider
+        let revision = agents.revision
+        let agent: any ScreenshotAgent
+        do {
+            agent = try agents.readyAgent()
+        } catch {
+            if let error = error as? AgentError { agents.reportSetupIssue(error, revision: revision) }
+            return (error as? AgentError)?.localizedDescription ?? L10n.agentErrorExecute
+        }
+
+        let requestID = UUID()
+        let request = ScreenshotRequest(
+            id: requestID, conversationID: conversationID, input: input, history: history, codexThreadID: nil
+        )
+        let record = AnalysisRecord(id: requestID, conversationID: conversationID, input: input, provider: provider)
+        do {
+            try store.insert(record)
+        } catch {
+            log.error("history.insert_failed", requestID: requestID, details: DebugLog.code(for: error))
+            return L10n.historySaveRequestFailed
+        }
+
+        log.info("request.started", requestID: requestID, details: "agent=\(provider.rawValue) source=history")
+        requests[requestID] = Task { [weak self] in
+            guard let self else { return }
+            defer { self.requests.removeValue(forKey: requestID) }
+            do {
+                try Task.checkCancellation()
+                let reply = try await agent.answer(request)
+                try Task.checkCancellation()
+                self.agents.reportSuccess(revision: revision)
+                let saved = self.finish(record, as: .completed, result: reply.text, codexThreadID: reply.codexThreadID)
+                self.log.info("request.completed", requestID: requestID, details: "source=history saved=\(saved)")
+            } catch {
+                if Task.isCancelled || error is CancellationError {
+                    let saved = self.finish(record, as: .cancelled)
+                    self.log.info("request.cancelled", requestID: requestID, details: "source=history saved=\(saved)")
+                    return
+                }
+                let agentError = error as? AgentError
+                if let agentError { self.agents.reportSetupIssue(agentError, revision: revision) }
+                let saved = self.finish(record, as: .failed, error: agentError?.localizedDescription ?? L10n.agentErrorExecute)
+                let code = agentError?.logCode ?? DebugLog.code(for: error)
+                self.log.error("request.failed", requestID: requestID, details: "source=history reason=\(code) saved=\(saved)")
+            }
+        }
+        return nil
+    }
+
+    func openHistoryAgentSettings() { showSettings(.agent) }
+
     private func installMenu() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "viewfinder", accessibilityDescription: L10n.appName)
@@ -301,8 +371,8 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         if historyWindow == nil {
             historyWindow = makeWindow(
                 title: L10n.historyWindow,
-                size: CGSize(width: 780, height: 540),
-                minimum: CGSize(width: 630, height: 420),
+                size: CGSize(width: 980, height: 650),
+                minimum: CGSize(width: 730, height: 490),
                 root: HistoryWindowContent(controller: self)
             )
         }
@@ -385,12 +455,13 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         if let target {
             guard card === target, !target.turns.isEmpty, !target.chatControlsDisabled else { return }
         }
+        let destination: CaptureDestination? = recording ? nil : screenshotDestination(attachingTo: target)
         if !refreshScreenPermission() {
             if !requestedScreenPermission { requestScreenPermission(openSettingsIfNeeded: false) }
             guard screenPermission else {
                 log.info("capture.permission_needed")
-                if let target {
-                    target.chatIssue = .init(message: L10n.capturePermissionRequired, recovery: .permission)
+                if let destination, destination.card.hasMedia {
+                    showCaptureFailure(L10n.capturePermissionRequired, for: destination, recovery: .permission)
                 } else {
                     showSettings(.capture)
                 }
@@ -400,19 +471,18 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         if usesShortcut, !shortcutHeld { return }
 
         cardWindow?.suspendForSelection()
-        let selection = ScreenSelection()
+        let selection = ScreenSelection(mode: recording ? .recording : .screenshot)
         self.selection = selection
-        attachmentSelection = target
+        selectionDestination = destination
         selectionUsesShortcut = usesShortcut
-        selectionRecordsVideo = recording
         let shown = selection.show(
-            onSelect: { [weak self, weak selection] region in
+            onSelect: { [weak self, weak selection] result in
                 guard let self, let selection, self.selection === selection else { return }
-                self.selectionCompleted(region)
+                self.selectionCompleted(result)
             },
-            onCancel: { [weak self, weak selection] in
+            onCancel: { [weak self, weak selection] reason in
                 guard let self, let selection, self.selection === selection else { return }
-                self.stopSelection(reason: "escape")
+                self.stopSelection(reason: reason.rawValue)
             }
         )
         if shown {
@@ -424,22 +494,30 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
+    private func screenshotDestination(attachingTo target: CaptureCardState?) -> CaptureDestination? {
+        if let target { return .attachment(target) }
+        guard let card else { return nil }
+        if !card.chatControlsDisabled {
+            if !card.turns.isEmpty { return .attachment(card) }
+            if card.image != nil { return .addition(card) }
+        }
+        return .replacement(card)
+    }
+
     private func stopSelection(reason: String? = nil, message: String? = nil, restoreCard: Bool = true) {
         guard let selection else { return }
-        let target = attachmentSelection
-        let recording = selectionRecordsVideo
+        let destination = selectionDestination
+        let recording = selection.mode == .recording
         selection.dismiss()
         self.selection = nil
-        attachmentSelection = nil
+        selectionDestination = nil
         selectionUsesShortcut = false
-        selectionRecordsVideo = false
         if let reason {
             log.info("selection.closed", details: "reason=\(reason)")
             guard restoreCard else { return }
             if let card, let message, recording {
                 showRecordingFailure(message, region: card.region)
-            } else if let card, let message {
-                let destination: CaptureDestination = target == nil ? .replacement(card) : .attachment(card)
+            } else if let destination, let message {
                 showCaptureFailure(message, for: destination, recovery: destination.recovery)
             } else {
                 cardWindow?.restoreAfterSelection()
@@ -447,36 +525,29 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
-    private func selectionCompleted(_ region: CaptureRegion) {
+    private func selectionCompleted(_ result: ScreenSelection.Result) {
         guard selection != nil else { return }
-        let attachmentTarget = attachmentSelection
-        let recording = selectionRecordsVideo
+        let pendingDestination = selectionDestination
         stopSelection()
-        if recording {
+        switch result {
+        case .recording(let region):
             if region.isLargeEnough {
                 startRecording(in: region)
             } else {
                 showRecordingFailure(L10n.captureTooSmall, region: region)
             }
-            return
+        case .screenshot(let lasso):
+            let destination: CaptureDestination
+            if let pendingDestination {
+                guard card === pendingDestination.card else { return }
+                destination = pendingDestination
+            } else {
+                let newCard = CaptureCardState(region: lasso.region)
+                destination = .initial(newCard)
+                presentCard(newCard)
+            }
+            captureSelection(lasso, for: destination)
         }
-        let destination: CaptureDestination
-        if let attachmentTarget {
-            guard card === attachmentTarget else { return }
-            destination = .attachment(attachmentTarget)
-        } else if let card {
-            destination = .replacement(card)
-        } else {
-            let newCard = CaptureCardState(region: region)
-            destination = .initial(newCard)
-            presentCard(newCard)
-        }
-        if !region.isLargeEnough {
-            log.info("capture.region_too_small", details: "capture=\(destination.card.captureID)")
-            showCaptureFailure(L10n.captureTooSmall, for: destination, recovery: destination.recovery)
-            return
-        }
-        captureSelection(region, for: destination)
     }
 
     private func startRecording(in region: CaptureRegion) {
@@ -611,16 +682,22 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         }
     }
 
-    private func captureSelection(_ region: CaptureRegion, for destination: CaptureDestination) {
+    private func captureSelection(_ lasso: CaptureLasso, for destination: CaptureDestination) {
         let id = UUID()
         let capture = self.capture
+        let region = lasso.region
+        let (previous, firstNumber): (CapturedImage?, Int) = switch destination {
+        case .addition(let card): (card.image, 1)
+        case .attachment(let card): (card.attachment, card.nextSelectionNumber)
+        case .initial, .replacement: (nil, 1)
+        }
         log.info(
             "capture.started",
             details: "capture=\(destination.card.captureID) attempt=\(id) display=\(region.displayID) points=\(region.rect.width)x\(region.rect.height)"
         )
         let task = Task { [weak self] in
             do {
-                let image = try await capture.image(in: region)
+                let image = try await capture.image(in: lasso, addingTo: previous, startingAt: firstNumber)
                 try Task.checkCancellation()
                 self?.finishCapture(id, region: region, result: .success(image))
             } catch {
@@ -650,6 +727,11 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             case .initial:
                 target.image = image
                 show(.ready, in: target)
+            case .addition:
+                target.image = image
+                target.chatIssue = nil
+                target.phase = .ready
+                cardWindow?.restoreAfterSelection()
             case .attachment:
                 target.attachment = image
                 target.chatIssue = nil
@@ -709,6 +791,10 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
             onAttach: { [weak self, weak card] in
                 guard let card else { return }
                 self?.beginSelection(usesShortcut: false, attachingTo: card)
+            },
+            onPreviewScreenshot: { [weak self, weak card] image in
+                guard let self, let card, self.card === card else { return }
+                self.cardWindow?.showScreenshotPreview(image)
             },
             onOpenCodex: { [weak self, weak card] in
                 guard let card else { return }
@@ -796,17 +882,29 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         let draft = isFollowUp ? card.followUp : card.note
         let note = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : draft
         let recording = action == .analyzeRecording ? card.recording : nil
-        let png: Data?
+        let screenshot: CapturedImage?
         switch action {
         case .followUp:
             guard card.route != nil, note != nil || card.attachment != nil else { return }
-            png = card.attachment?.png
+            screenshot = card.attachment
         case .analyzeRecording:
             guard card.turns.isEmpty, recording != nil else { return }
-            png = nil
+            screenshot = nil
         case .analyze, .translate:
             guard card.turns.isEmpty, let image = card.image else { return }
-            png = image.png
+            screenshot = image
+        }
+        let history = card.turns
+        let input: ChatInput
+        do {
+            input = try ChatInput(
+                action: action, firstAction: history.first?.input.action ?? action,
+                png: screenshot?.png, note: note, selections: screenshot?.selections ?? []
+            ).resolvingSelectionMentions(in: history)
+        } catch {
+            card.chatIssue = .init(message: error.localizedDescription)
+            cardWindow?.place()
+            return
         }
         card.chatIssue = nil
         prepareHistory()
@@ -820,12 +918,10 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
         let revision = usingCurrentSettings
             ? agents.revision
             : card.route?.revision ?? agents.revision
-        let input = ChatInput(action: action, firstAction: card.turns.first?.input.action ?? action, png: png, note: note)
         let requestID = UUID()
         let conversationID = card.captureID
-        let history = card.turns
         let threadID = card.codexThreadID
-        let record = AnalysisRecord(id: requestID, conversationID: conversationID, input: input, provider: provider)
+        let record = AnalysisRecord(id: requestID, conversationID: conversationID, input: input, provider: provider, capture: screenshot)
         do {
             try store.insert(record)
         } catch {
@@ -882,6 +978,7 @@ final class FrameLensController: NSObject, NSApplicationDelegate, NSMenuItemVali
                     card.route = CaptureChatRoute(provider: provider, revision: revision, agent: activeAgent)
                     card.codexThreadID = reply.codexThreadID
                     card.importedThreadID = nil
+                    input.referencedSelections = []
                     card.turns.append(ChatTurn(id: requestID, input: input, answer: reply.text))
                     card.followUp = ""
                     card.attachment = nil
