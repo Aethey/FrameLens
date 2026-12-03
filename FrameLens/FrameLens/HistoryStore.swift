@@ -44,7 +44,7 @@ nonisolated enum ScreenshotAction: String, Sendable {
     }
 }
 
-enum RequestStatus: String {
+nonisolated enum RequestStatus: String, Sendable {
     case running
     case completed
     case failed
@@ -62,7 +62,7 @@ enum RequestStatus: String {
     }
 }
 
-struct AnalysisOutcome {
+nonisolated struct AnalysisOutcome: Sendable {
     let status: RequestStatus
     let result: String?
     let error: String?
@@ -71,7 +71,7 @@ struct AnalysisOutcome {
 }
 
 @Model
-final class AnalysisRecord {
+nonisolated final class AnalysisRecord {
     @Attribute(.unique) var id: UUID
     var createdAt: Date
     var finishedAt: Date?
@@ -198,6 +198,12 @@ struct HistoryCapture: Identifiable {
 final class HistoryStore {
     let container: ModelContainer
     @ObservationIgnored private let log: DebugLog
+    @ObservationIgnored lazy var boardThumbnailLoader: Task<HistoryBoardThumbnailLoader, Never> = {
+        let container = self.container
+        return Task.detached(priority: .utility) {
+            HistoryBoardThumbnailLoader(modelContainer: container)
+        }
+    }()
     private var pending: [UUID: (record: AnalysisRecord, outcome: AnalysisOutcome)] = [:]
 
     init(directory: URL, log: DebugLog) throws {

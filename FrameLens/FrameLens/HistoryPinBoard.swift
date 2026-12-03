@@ -1,66 +1,21 @@
 import AppKit
 import CoreGraphics
-import ImageIO
 import SwiftUI
 
-struct HistoryPinBoard: View {
-    let captures: [HistoryCapture]
+struct HistoryMessageImages: View {
+    let pins: [HistoryCapture.Pin]
     let focusedPin: HistoryCapture.Pin.ID?
     let onOpen: (HistoryCapture.Pin) -> Void
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            heading
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    ForEach(captures) { capture in
-                        captureGroup(capture)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 18)
+        let columnCount = max(1, min(pins.count, 3))
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: columnCount)
+        LazyVGrid(columns: columns, alignment: .trailing, spacing: 8) {
+            ForEach(pins) { pin in
+                HistoryPinnedPhoto(pin: pin, isFocused: pin.id == focusedPin) { onOpen(pin) }
             }
         }
-        .frame(maxHeight: .infinity)
-        .background {
-            LinearGradient(
-                colors: [WindowGlass.panel, WindowGlass.background.opacity(0.48)],
-                startPoint: .topLeading, endPoint: .bottomTrailing
-            )
-        }
-    }
-
-    private var heading: some View {
-        HStack(spacing: 6) {
-            Text(L10n.historyBoardTitle)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(WindowGlass.highlight)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 4)
-            Text(captures.reduce(0) { $0 + $1.pins.count }, format: .number)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(WindowGlass.muted)
-        }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
-    }
-
-    private func captureGroup(_ capture: HistoryCapture) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if captures.count > 1 {
-                Text(L10n.historyCaptureTurn(capture.turn.formatted()))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(WindowGlass.muted)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 12) {
-                ForEach(capture.pins) { pin in
-                    HistoryPinnedPhoto(pin: pin, isFocused: pin.id == focusedPin) { onOpen(pin) }
-                }
-            }
-        }
+        .frame(maxWidth: CGFloat(columnCount * 104 + (columnCount - 1) * 8))
     }
 }
 
@@ -151,15 +106,7 @@ struct HistoryThumbnail: View {
 
     @concurrent
     private nonisolated static func decode(_ data: Data) async -> CGImage? {
-        guard !Task.isCancelled,
-              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 320,
-            kCGImageSourceShouldCacheImmediately: true,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        makeHistoryThumbnail(data, maximumPixelSize: 320)
     }
 }
 

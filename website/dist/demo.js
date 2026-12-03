@@ -4,14 +4,17 @@ const timelines = {
   capture: [
     { at: 0, step: "desktop", caption: "Open the checkout dashboard" },
     { at: 320, step: "shortcut", caption: "Hold ⌥S" },
-    { at: 760, step: "draw-first", caption: "Draw a loop to select" },
-    { at: 1550, step: "compose", caption: "Panel opens beside the selection" },
-    { at: 2530, step: "add", caption: "Choose Add Selection" },
-    { at: 3010, step: "draw-second", caption: "Circle a second area" },
-    { at: 3800, step: "compose-multiple", caption: "Both selections are numbered" },
-    { at: 4870, step: "send", caption: "Send both areas for analysis" },
-    { at: 5370, step: "working", caption: "Analyzing with Codex" },
-    { at: 6380, step: "result", caption: "One analysis for both selections" },
+    { at: 760, step: "draw-first", caption: "Trace around the first area" },
+    { at: 1550, step: "compose", caption: "Release to close the small gap" },
+    { at: 2410, step: "draw-second", caption: "Add a second area" },
+    { at: 3190, step: "compose-two", caption: "Each selection gets a number" },
+    { at: 3820, step: "draw-third", caption: "Capture Friday’s conversion" },
+    { at: 4600, step: "compose-multiple", caption: "Review the numbered thumbnails" },
+    { at: 5360, step: "remove", caption: "Hover over #2 and remove it" },
+    { at: 6100, step: "compose-trimmed", caption: "Keep #1 and #3" },
+    { at: 7060, step: "send", caption: "Send the remaining selections" },
+    { at: 7550, step: "working", caption: "Analyzing with Codex" },
+    { at: 8470, step: "result", caption: "Compare the remaining selections" },
   ],
   translate: [
     { at: 0, step: "source", caption: "Find a passage on the page" },
@@ -30,22 +33,41 @@ const timelines = {
   "follow-up": [
     { at: 0, step: "thread", caption: "Return to the conversation" },
     { at: 720, step: "select-new", caption: "Circle the checkout funnel" },
-    { at: 1440, step: "attach", caption: "Attach the screenshot" },
-    { at: 2100, step: "question", caption: "Send a follow-up question" },
-    { at: 3330, step: "waiting", caption: "Codex is replying" },
-    { at: 4210, step: "answer", caption: "Reply in the same conversation" },
+    { at: 1510, step: "attach", caption: "Attach the new selection as #4" },
+    { at: 2370, step: "mention", caption: "Type @ to pick a selection" },
+    { at: 3530, step: "question", caption: "Reference @4 and send" },
+    { at: 4690, step: "waiting", caption: "Codex is replying" },
+    { at: 5530, step: "answer", caption: "Reply in the same conversation" },
+  ],
+  record: [
+    { at: 0, step: "source", caption: "Choose Record Area from the menu bar" },
+    { at: 760, step: "select-region", caption: "Drag around checkout" },
+    { at: 1640, step: "recording", caption: "Record the payment attempt" },
+    { at: 2500, step: "payment-error", caption: "The payment error appears" },
+    { at: 3390, step: "playback", caption: "Stop and play back the clip" },
+    { at: 4610, step: "question", caption: "Ask what happens after Pay" },
+    { at: 5740, step: "sampling", caption: "Prepare frames for the selected agent" },
+    { at: 6820, step: "result", caption: "Answer based on sampled frames" },
   ],
   history: [
-    { at: 0, step: "list", caption: "Browse saved chats by date" },
-    { at: 1360, step: "conversation", caption: "Review the saved conversation" },
-    { at: 3230, step: "preview", caption: "Enlarge a numbered screenshot" },
-    { at: 5040, step: "reference", caption: "Use the screenshot in a follow-up" },
+    { at: 0, step: "list", caption: "Browse the conversation board" },
+    { at: 1630, step: "calendar", caption: "Find a day with saved chats" },
+    { at: 3060, step: "filtered", caption: "Show conversations active that day" },
+    { at: 4260, step: "conversation", caption: "Open the saved conversation" },
+    { at: 6270, step: "preview", caption: "Enlarge the screenshot from its message" },
+    { at: 8120, step: "reference", caption: "Use the screenshot in a follow-up" },
   ],
   agent: [
     { at: 0, step: "codex", caption: "Codex CLI" },
     { at: 1200, step: "claude", caption: "Claude CLI" },
     { at: 2400, step: "gemini", caption: "Gemini API" },
     { at: 3800, step: "customAPI", caption: "OpenAI-compatible API" },
+  ],
+  export: [
+    { at: 0, step: "settings", caption: "Find Storage location in General" },
+    { at: 1180, step: "export-button", caption: "Choose Export History" },
+    { at: 1920, step: "destination", caption: "Select a destination folder" },
+    { at: 3600, step: "exported", caption: "Markdown and screenshots in one folder" },
   ],
 };
 
@@ -140,6 +162,7 @@ const observer = "IntersectionObserver" in window ? new IntersectionObserver((en
 function takeControl(demo) {
   stop(demo);
   demo.interacting = true;
+  demo.element.removeAttribute("data-on-screen");
 }
 
 const lassoStroke = [
@@ -148,10 +171,10 @@ const lassoStroke = [
   [1.25, "rgba(255, 255, 255, 0.88)"],
 ];
 
-function makeLasso(mark, traceIndex, index) {
+function makeLasso(mark, traceIndex, hideIndex, index) {
   const canvas = mark.querySelector("canvas");
   const context = canvas.getContext("2d");
-  if (!context) return (position) => { mark.hidden = position < traceIndex; };
+  if (!context) return (position) => { mark.hidden = position < traceIndex || position >= hideIndex; };
 
   mark.setAttribute("data-lasso-canvas", "");
   let width = 0;
@@ -169,11 +192,13 @@ function makeLasso(mark, traceIndex, index) {
     // Widen the corners on long selections so the loop can surround the whole region.
     const exponent = width > 1.8 * height ? 0.57 : 0.88;
     const segments = Math.max(1, Math.ceil(72 * progress));
+    // Keep the visible stroke open until the demo releases the selection.
+    const sweep = (2 * Math.PI - (drawing ? 0.19 : 0)) * progress;
     let x;
     let y;
     context.beginPath();
     for (let point = 0; point <= segments; point += 1) {
-      const angle = -0.92 - index * 0.36 + 2 * Math.PI * progress * point / segments;
+      const angle = -0.92 - index * 0.36 + sweep * point / segments;
       const radius = 1 + 0.047 * Math.sin(3 * angle + index) + 0.027 * Math.cos(5 * angle);
       const horizontal = Math.cos(angle);
       const vertical = Math.sin(angle + 0.08 * index);
@@ -182,14 +207,14 @@ function makeLasso(mark, traceIndex, index) {
       if (point === 0) context.moveTo(x, y);
       else context.lineTo(x, y);
     }
-    if (progress === 1) context.closePath();
+    if (!drawing) context.closePath();
     for (const [lineWidth, color] of lassoStroke) {
       context.lineWidth = lineWidth;
       context.strokeStyle = color;
       context.stroke();
     }
 
-    if (!drawing || progress === 1) return;
+    if (!drawing) return;
     context.beginPath();
     context.moveTo(x - 7, y);
     context.lineTo(x + 7, y);
@@ -219,7 +244,7 @@ function makeLasso(mark, traceIndex, index) {
 
   return (position) => {
     window.cancelAnimationFrame(pendingFrame);
-    mark.hidden = position < traceIndex;
+    mark.hidden = position < traceIndex || position >= hideIndex;
     drawing = position === traceIndex && !motionPreference.matches;
     mark.toggleAttribute("data-drawing", drawing);
     progress = drawing ? 0 : 1;
@@ -243,6 +268,15 @@ const historyWindow = historyDemo.scene.querySelector(".history-window");
 const historyList = historyWindow.querySelector("[data-history-list]");
 const historyConversation = historyWindow.querySelector("[data-history-conversation]");
 const historyPreview = historyWindow.querySelector("[data-history-preview]");
+const historyCalendar = historyList.querySelector("[data-history-calendar]");
+const calendarToggle = historyList.querySelector("[data-history-calendar-toggle]");
+const calendarLabel = calendarToggle.querySelector("[data-history-calendar-label]");
+const calendarMonthLabel = historyCalendar.querySelector("[data-history-month]");
+const calendarDays = historyCalendar.querySelector("[data-history-calendar-days]");
+const clearHistoryDay = historyList.querySelector("[data-history-clear-date]");
+const historyEmpty = historyList.querySelector("[data-history-empty]");
+const historyDays = [...historyList.querySelectorAll("[data-history-day]")];
+const daysWithHistory = new Set(historyDays.map((day) => day.dataset.historyDay));
 const historyRows = [...historyList.querySelectorAll("[data-history-open]")];
 const historyPanels = [...historyConversation.querySelectorAll("[data-history-content]")];
 const historyPins = [...historyConversation.querySelectorAll("[data-history-pin]")];
@@ -256,43 +290,93 @@ const historyDraft = historyConversation.querySelector("[data-history-draft]");
 const historyPlaceholder = historyConversation.querySelector("[data-history-placeholder]");
 const previewImage = historyPreview.querySelector("[data-history-preview-image]");
 const defaultHistoryRow = historyRows[0];
-const defaultHistoryPin = historyConversation.querySelector('[data-history-content="checkout"] [data-history-pin="2"]');
+const defaultHistoryPin = historyConversation.querySelector('[data-history-content="checkout"] [data-history-pin="4"]');
+const defaultHistoryDay = historyDays[0].dataset.historyDay;
+const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
+const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
+let calendarMonth = new Date(defaultHistoryDay);
 let selectedHistoryRow = defaultHistoryRow;
 let selectedHistoryPin = defaultHistoryPin;
+let selectedHistoryDay = null;
+
+function renderCalendar() {
+  const year = calendarMonth.getUTCFullYear();
+  const month = calendarMonth.getUTCMonth();
+  const start = new Date(Date.UTC(year, month, 1));
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const offset = (start.getUTCDay() + 6) % 7;
+  const fragment = document.createDocumentFragment();
+
+  calendarMonthLabel.textContent = monthFormat.format(start);
+  for (let cell = 0; cell < offset; cell += 1) {
+    fragment.append(document.createElement("span"));
+  }
+  for (let day = 1; day <= days; day += 1) {
+    const date = new Date(Date.UTC(year, month, day));
+    const key = date.toISOString().slice(0, 10);
+    const hasHistory = daysWithHistory.has(key);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = day;
+    button.dataset.historyDate = key;
+    button.toggleAttribute("data-has-history", hasHistory);
+    button.toggleAttribute("data-demo-day", key === defaultHistoryDay);
+    button.setAttribute("aria-pressed", key === selectedHistoryDay);
+    button.setAttribute("aria-label", dateFormat.format(date) + (hasHistory ? " · Has history" : ""));
+    fragment.append(button);
+  }
+  calendarDays.replaceChildren(fragment);
+}
 
 historyDemo.render = (step) => {
   if (step === "list" && !historyDemo.interacting) {
     selectedHistoryRow = defaultHistoryRow;
     selectedHistoryPin = defaultHistoryPin;
+    selectedHistoryDay = null;
+    calendarMonth = new Date(defaultHistoryDay);
   }
+  if (step === "filtered" && !historyDemo.interacting) selectedHistoryDay = defaultHistoryDay;
+
+  const wasBoard = !historyList.hidden;
+  const isBoard = step === "list" || step === "calendar" || step === "filtered";
+  const isCalendar = step === "calendar";
   const isPreview = step === "preview";
   const hasReference = step === "reference";
-  historyList.hidden = step !== "list";
-  historyConversation.hidden = step === "list";
+  historyList.hidden = !isBoard;
+  historyConversation.hidden = isBoard;
   historyConversation.inert = isPreview;
   historyPreview.hidden = !isPreview;
+  historyCalendar.hidden = !isCalendar;
   historyReference.hidden = !hasReference;
   historyDraft.hidden = !hasReference;
   historyPlaceholder.hidden = hasReference;
+  clearHistoryDay.hidden = !selectedHistoryDay;
+  calendarLabel.textContent = selectedHistoryDay ? dateFormat.format(new Date(selectedHistoryDay)) : "Calendar";
+  calendarToggle.setAttribute("aria-expanded", isCalendar);
+  for (const day of historyDays) day.hidden = Boolean(selectedHistoryDay && day.dataset.historyDay !== selectedHistoryDay);
+  historyEmpty.hidden = !selectedHistoryDay || daysWithHistory.has(selectedHistoryDay);
+  if (isCalendar) renderCalendar();
+  if (isBoard) return;
 
   const chat = selectedHistoryRow.dataset.historyOpen;
-  const captureGroup = selectedHistoryPin.closest("[data-history-content]");
-  const pinLabel = `#${selectedHistoryPin.dataset.historyPin}`;
-  const turn = selectedHistoryPin.dataset.turn;
+  const transcript = historyPanels.find((panel) => panel.dataset.historyContent === chat);
   historyWindow.querySelector("[data-history-title]").textContent = selectedHistoryRow.querySelector("strong").textContent;
   historyWindow.querySelector("[data-history-started]").textContent = selectedHistoryRow.dataset.started;
-  historyWindow.querySelector("[data-history-count]").textContent = captureGroup.querySelectorAll("[data-history-pin]").length;
-  historyWindow.querySelector("[data-history-reference-label]").textContent = selectedHistoryPin.closest(".history-board-turn")
-    ? `Turn ${turn} · ${pinLabel}`
-    : pinLabel;
   historyDraft.textContent = selectedHistoryRow.dataset.draft;
+  for (const panel of historyPanels) panel.hidden = panel !== transcript;
 
-  for (const panel of historyPanels) panel.hidden = panel.dataset.historyContent !== chat;
+  const highlightedMessage = hasReference ? selectedHistoryPin.closest("[data-history-turn]") : null;
   for (const pin of historyPins) pin.toggleAttribute("data-referenced", hasReference && pin === selectedHistoryPin);
-  for (const message of historyMessages) message.toggleAttribute("data-highlighted", hasReference && message.dataset.historyTurn === turn);
+  for (const message of historyMessages) message.toggleAttribute("data-highlighted", message === highlightedMessage);
 
+  if (wasBoard) transcript.scrollTop = selectedHistoryDay ? transcript.scrollHeight : 0;
+  if (hasReference) {
+    const turn = highlightedMessage.dataset.historyTurn;
+    const number = selectedHistoryPin.dataset.historyPin;
+    historyWindow.querySelector("[data-history-reference-label]").textContent = `Turn ${turn} · #${number}`;
+  }
   if (isPreview) {
-    historyPreview.querySelector("h4").textContent = pinLabel;
+    historyPreview.querySelector("h4").textContent = `Screenshot #${selectedHistoryPin.dataset.historyPin}`;
     previewImage.setAttribute("aria-label", selectedHistoryPin.getAttribute("aria-label").replace(/^Preview /, ""));
     previewImage.replaceChildren(selectedHistoryPin.querySelector(".history-image").cloneNode(true));
   }
@@ -304,13 +388,54 @@ function openHistoryStep(step, focus) {
   focus.focus({ preventScroll: true });
 }
 
+function showHistoryBoard(focus) {
+  openHistoryStep(selectedHistoryDay ? "filtered" : "list", focus);
+}
+
 for (const button of historyWindow.querySelectorAll("button")) button.disabled = false;
 historyWindow.addEventListener("focusin", () => takeControl(historyDemo));
+calendarToggle.addEventListener("click", () => {
+  if (!historyCalendar.hidden) {
+    showHistoryBoard(calendarToggle);
+    return;
+  }
+  calendarMonth = new Date(selectedHistoryDay || defaultHistoryDay);
+  takeControl(historyDemo);
+  showStep(historyDemo, "calendar");
+  const day = calendarDays.querySelector('[aria-pressed="true"], [data-has-history]') ?? calendarDays.querySelector("button");
+  day.focus({ preventScroll: true });
+});
+
+for (const button of historyCalendar.querySelectorAll("[data-history-month-shift]")) {
+  button.addEventListener("click", () => {
+    takeControl(historyDemo);
+    calendarMonth = new Date(Date.UTC(calendarMonth.getUTCFullYear(), calendarMonth.getUTCMonth() + Number(button.dataset.historyMonthShift), 1));
+    renderCalendar();
+  });
+}
+
+calendarDays.addEventListener("click", (event) => {
+  const day = event.target.closest("[data-history-date]");
+  if (!day) return;
+  selectedHistoryDay = day.dataset.historyDate;
+  showHistoryBoard(calendarToggle);
+});
+
+clearHistoryDay.addEventListener("click", () => {
+  selectedHistoryDay = null;
+  showHistoryBoard(calendarToggle);
+});
+
+historyCalendar.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    showHistoryBoard(calendarToggle);
+  }
+});
 
 for (const row of historyRows) {
   row.addEventListener("click", () => {
     selectedHistoryRow = row;
-    selectedHistoryPin = historyPins.find((pin) => pin.closest("[data-history-content]").dataset.historyContent === row.dataset.historyOpen);
     openHistoryStep("conversation", historyBack);
   });
 }
@@ -320,7 +445,7 @@ for (const pin of historyPins) {
     openHistoryStep("preview", historyAsk);
   });
 }
-historyBack.addEventListener("click", () => openHistoryStep("list", selectedHistoryRow));
+historyBack.addEventListener("click", () => showHistoryBoard(selectedHistoryRow));
 historyAsk.addEventListener("click", () => openHistoryStep("reference", historyClear));
 historyClose.addEventListener("click", () => openHistoryStep("conversation", selectedHistoryPin));
 historyClear.addEventListener("click", () => openHistoryStep("conversation", selectedHistoryPin));
@@ -358,15 +483,17 @@ provider.addEventListener("change", () => {
 for (const demo of demos.values()) {
   const marks = [...demo.scene.querySelectorAll("[data-trace-at]")];
   if (marks.length) {
-    const lassoRenderers = marks.map((mark, index) => makeLasso(
-      mark, demo.timeline.findIndex((frame) => frame.step === mark.dataset.traceAt), index
-    ));
+    const lassoRenderers = marks.map((mark, index) => {
+      const traceIndex = demo.timeline.findIndex((frame) => frame.step === mark.dataset.traceAt);
+      const hideIndex = demo.timeline.findIndex((frame) => frame.step === mark.dataset.hideAt);
+      return makeLasso(mark, traceIndex, hideIndex < 0 ? Infinity : hideIndex, index);
+    });
     demo.render = (step) => {
       const position = demo.timeline.findIndex((frame) => frame.step === step);
       for (const render of lassoRenderers) render(position);
     };
-    demo.render(demo.initialStep);
   }
+  demo.render?.(demo.initialStep);
   observer?.observe(demo.scene);
 }
 
