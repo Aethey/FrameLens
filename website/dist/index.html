@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0d110f">
+  <meta name="theme-color" content="#090c0a">
   <meta name="description" content="Draw around your screen to translate or ask a question. Record a region, revisit saved conversations, and export your history with FrameLens for macOS.">
   <title>FrameLens for macOS</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="archive.js" defer></script>
   <script src="demo.js" defer></script>
 </head>
 <body id="top">
+  <div class="ambient-glyphs" data-ambient-glyphs aria-hidden="true"></div>
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="shell header-inner">
@@ -34,14 +36,20 @@
 
   <main id="main" tabindex="-1">
     <section class="hero shell" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <h1 id="hero-title">FrameLens <small>for macOS</small></h1>
-        <div class="hero-details">
-          <p>Capture any shape on your screen. Translate it or ask an AI agent about it in the floating panel.</p>
-          <div class="shortcut-hint" aria-label="Hold Option and S, then draw a loop">
-            <span aria-hidden="true"><kbd>⌥</kbd><kbd>S</kbd></span>
-            <span>Hold and draw a loop</span>
+      <div class="hero-intro">
+        <div class="hero-copy">
+          <h1 id="hero-title">FrameLens <small>for macOS</small></h1>
+          <div class="hero-details">
+            <p>Capture any shape on your screen. Translate it or ask an AI agent about it in the floating panel.</p>
+            <div class="shortcut-hint" aria-label="Hold Option and S, then draw a loop">
+              <span aria-hidden="true"><kbd>⌥</kbd><kbd>S</kbd></span>
+              <span>Hold and draw a loop</span>
+            </div>
           </div>
+        </div>
+        <div class="hero-art" data-archive-art data-photo="assets/alpine-lake.webp" aria-hidden="true">
+          <img class="archive-poster" src="assets/archive.webp" width="1440" height="900" alt="" decoding="async">
+          <canvas></canvas>
         </div>
       </div>
 

@@ -526,3 +526,36 @@ function queueProgress() {
 window.addEventListener("scroll", queueProgress, { passive: true });
 window.addEventListener("resize", queueProgress);
 queueProgress();
+
+function installAmbientGlyphs() {
+  const field = document.querySelector("[data-ambient-glyphs]");
+  if (!field) return;
+
+  const glyphs = "01A3C57EL9NX·.+#@×=[]";
+  const fragments = document.createDocumentFragment();
+  for (let index = 0; index < 36; index += 1) {
+    const vertical = index % 2 === 1;
+    const duration = 38 + Math.random() * 47;
+    const glyph = document.createElement("span");
+    glyph.className = "ambient-glyph";
+    glyph.textContent = glyphs[Math.floor(Math.random() * glyphs.length)];
+    glyph.dataset.axis = vertical ? "vertical" : "horizontal";
+    glyph.toggleAttribute("data-reverse", index % 4 >= 2);
+    glyph.style.setProperty("--glyph-duration", `${duration.toFixed(2)}s`);
+    glyph.style.setProperty("--glyph-delay", `${(-Math.random() * duration).toFixed(2)}s`);
+    glyph.style.setProperty("--glyph-lane", `${(Math.random() * 100).toFixed(2)}%`);
+    glyph.style.setProperty("--glyph-cross", `${(Math.random() * 7 - 3.5).toFixed(2)}${vertical ? "vw" : "vh"}`);
+    glyph.style.setProperty("--glyph-angle", `${(Math.random() * 360).toFixed(1)}deg`);
+    glyph.style.setProperty("--glyph-size", `${(11 + Math.random() * 20).toFixed(1)}px`);
+    glyph.style.setProperty("--glyph-opacity", (0.038 + Math.random() * 0.060).toFixed(3));
+    glyph.style.setProperty("--glyph-blur", `${(0.60 + Math.random() * 1.12).toFixed(2)}px`);
+    fragments.append(glyph);
+  }
+  field.replaceChildren(fragments);
+
+  const updateVisibility = () => field.toggleAttribute("data-paused", document.hidden);
+  document.addEventListener("visibilitychange", updateVisibility);
+  updateVisibility();
+}
+
+installAmbientGlyphs();
