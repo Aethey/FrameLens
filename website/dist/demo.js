@@ -74,11 +74,9 @@ const timelines = {
 const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 const minimumVisibility = 0.28;
 const loopDelay = 3400;
-const navLinks = [...document.querySelectorAll(".site-nav a")];
 const demos = new Map([...document.querySelectorAll("[data-demo]")].map((element) => {
   const name = element.dataset.demo;
   return [name, {
-    name,
     element,
     scene: element.querySelector(".scene"),
     caption: element.querySelector("[data-step-caption]"),
@@ -139,24 +137,11 @@ function setVisibility(demo, ratio) {
   updatePlayback(demo);
 }
 
-function updateNavigation() {
-  const active = [...demos.values()].reduce((current, demo) => (
-    demo.visibility >= minimumVisibility && (!current || demo.visibility > current.visibility) ? demo : current
-  ), null);
-  if (active) {
-    for (const link of navLinks) {
-      if (link.hash === `#${active.name}`) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }
-  }
-}
-
 const observer = "IntersectionObserver" in window ? new IntersectionObserver((entries) => {
   for (const entry of entries) {
     const demo = demos.get(entry.target.closest("[data-demo]").dataset.demo);
     setVisibility(demo, entry.intersectionRatio);
   }
-  updateNavigation();
 }, { threshold: [0, minimumVisibility, 0.55, 0.8, 1] }) : null;
 
 function takeControl(demo) {
@@ -504,28 +489,24 @@ function updateAllPlayback() {
 document.addEventListener("visibilitychange", updateAllPlayback);
 motionPreference.addEventListener("change", updateAllPlayback);
 
-let progressUpdate;
-function queueProgress() {
-  if (progressUpdate) return;
-  progressUpdate = window.requestAnimationFrame(() => {
-    const distance = document.documentElement.scrollHeight - window.innerHeight;
-    const progress = distance > 0 ? Math.max(0, Math.min(window.scrollY / distance, 1)) : 0;
-    document.documentElement.style.setProperty("--scroll-progress", progress);
-    if (!observer) {
+if (!observer) {
+  let visibilityFrame = null;
+  function queueVisibilityCheck() {
+    if (visibilityFrame !== null) return;
+    visibilityFrame = window.requestAnimationFrame(() => {
       for (const demo of demos.values()) {
         const { top, bottom, height } = demo.scene.getBoundingClientRect();
         const visibleHeight = Math.max(0, Math.min(bottom, window.innerHeight) - Math.max(top, 0));
         setVisibility(demo, height > 0 ? visibleHeight / height : 0);
       }
-      updateNavigation();
-    }
-    progressUpdate = null;
-  });
-}
+      visibilityFrame = null;
+    });
+  }
 
-window.addEventListener("scroll", queueProgress, { passive: true });
-window.addEventListener("resize", queueProgress);
-queueProgress();
+  window.addEventListener("scroll", queueVisibilityCheck, { passive: true });
+  window.addEventListener("resize", queueVisibilityCheck);
+  queueVisibilityCheck();
+}
 
 function installAmbientGlyphs() {
   const field = document.querySelector("[data-ambient-glyphs]");
