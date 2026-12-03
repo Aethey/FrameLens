@@ -58,10 +58,12 @@ const timelines = {
     { at: 8120, step: "reference", caption: "Use the screenshot in a follow-up" },
   ],
   agent: [
-    { at: 0, step: "codex", caption: "Codex CLI" },
-    { at: 1200, step: "claude", caption: "Claude CLI" },
-    { at: 2400, step: "gemini", caption: "Gemini API" },
-    { at: 3800, step: "customAPI", caption: "OpenAI-compatible API" },
+    { at: 0, step: "prompt", caption: "Start with a screenshot and a question" },
+    { at: 850, step: "branches", caption: "Choose where to send the conversation" },
+    { at: 1930, step: "codex", caption: "Codex CLI" },
+    { at: 3580, step: "claude", caption: "Claude CLI" },
+    { at: 5230, step: "gemini", caption: "Gemini API" },
+    { at: 6880, step: "customAPI", caption: "OpenAI-compatible API" },
   ],
   export: [
     { at: 0, step: "settings", caption: "Find Storage location in General" },
@@ -442,28 +444,26 @@ historyPreview.addEventListener("keydown", (event) => {
 });
 
 const agentDemo = demos.get("agent");
-const provider = agentDemo.element.querySelector("[data-provider]");
-const cliDetail = agentDemo.element.querySelector('[data-provider-detail="cli"]');
-const apiDetail = agentDemo.element.querySelector('[data-provider-detail="api"]');
-const address = apiDetail.querySelector(".api-address");
-const model = apiDetail.querySelector("[data-model]");
+const agentEdges = agentDemo.scene.querySelectorAll("[data-agent-edge]");
+const agentChoices = agentDemo.scene.querySelectorAll("[data-agent-choice]");
+const agentReplyName = agentDemo.scene.querySelector("[data-agent-reply-name]");
 agentDemo.render = (step) => {
-  const usesCustomAPI = step === "customAPI";
-  const usesAPI = usesCustomAPI || step === "gemini";
-  provider.value = step;
-  cliDetail.hidden = usesAPI;
-  apiDetail.hidden = !usesAPI;
-  address.hidden = !usesCustomAPI;
-  model.textContent = usesCustomAPI ? "vision-model" : "gemini-3.5-flash-lite";
+  for (const edge of agentEdges) edge.toggleAttribute("data-active", edge.dataset.agentEdge === step);
+  for (const choice of agentChoices) {
+    const selected = choice.dataset.agentChoice === step;
+    choice.setAttribute("aria-pressed", selected);
+    if (selected) agentReplyName.textContent = choice.textContent.trim();
+  }
 };
 
-provider.disabled = false;
-provider.addEventListener("focus", () => takeControl(agentDemo));
-provider.addEventListener("pointerdown", () => takeControl(agentDemo));
-provider.addEventListener("change", () => {
-  takeControl(agentDemo);
-  showStep(agentDemo, provider.value);
-});
+for (const choice of agentChoices) {
+  choice.disabled = false;
+  choice.addEventListener("focus", () => takeControl(agentDemo));
+  choice.addEventListener("click", () => {
+    takeControl(agentDemo);
+    showStep(agentDemo, choice.dataset.agentChoice);
+  });
+}
 
 for (const demo of demos.values()) {
   const marks = [...demo.scene.querySelectorAll("[data-trace-at]")];

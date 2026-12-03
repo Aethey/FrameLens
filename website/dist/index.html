@@ -484,49 +484,78 @@
       <div class="shell split-chapter">
         <div class="chapter-copy">
           <h2>Choose your agent</h2>
-          <p>Use the Codex or Claude CLI, Gemini, or an OpenAI-compatible Chat Completions API. Configure your model in Settings.</p>
+          <p>Send a screenshot and a question to Codex, Claude, Gemini, or your own OpenAI-compatible API.</p>
         </div>
-        <figure class="demo" data-demo="agent" data-step="codex" aria-label="Agent settings demo">
+        <figure class="demo" data-demo="agent" data-step="codex" aria-label="Choose an agent for a FrameLens conversation">
           <div class="scene agent-scene">
-            <div class="native-window settings-window">
-              <div class="app-chrome" aria-hidden="true"><span class="traffic-lights"><i></i><i></i><i></i></span></div>
-              <div class="native-body settings-body">
-                <div class="native-sidebar settings-sidebar" aria-hidden="true">
-                  <span><span class="row-icon icon-general"></span>General</span>
-                  <span class="sidebar-current"><span class="row-icon icon-agent"></span>Agent</span>
-                  <span><span class="finder-icon"></span>Screen Capture</span>
+            <svg class="agent-wire-definitions" width="0" height="0" aria-hidden="true" focusable="false">
+              <defs>
+                <path id="agent-wire-codex" d="M0 160 H24 Q42 160 42 142 V56 Q42 40 58 40 H120" pathLength="1" vector-effect="non-scaling-stroke"/>
+                <path id="agent-wire-claude" d="M0 160 H24 Q42 160 42 142 V136 Q42 120 58 120 H120" pathLength="1" vector-effect="non-scaling-stroke"/>
+                <path id="agent-wire-gemini" d="M0 160 H24 Q42 160 42 178 V184 Q42 200 58 200 H120" pathLength="1" vector-effect="non-scaling-stroke"/>
+                <path id="agent-wire-custom" d="M0 160 H24 Q42 160 42 178 V264 Q42 280 58 280 H120" pathLength="1" vector-effect="non-scaling-stroke"/>
+              </defs>
+            </svg>
+            <div class="agent-network">
+              <div class="agent-origin">
+                <span class="lens-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <span>FrameLens</span>
+              </div>
+              <span class="agent-stem" aria-hidden="true"></span>
+              <div class="agent-conversation">
+                <div class="agent-question">
+                  <span class="agent-shot" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                  <p>What changed on Friday?</p>
                 </div>
-                <div class="settings-detail">
-                  <h3>Agent</h3>
-                  <div class="settings-group">
-                    <div class="settings-row">
-                      <label for="provider">Active agent</label>
-                      <span class="select-wrap"><select id="provider" data-provider disabled>
-                        <option value="codex">Codex</option>
-                        <option value="claude">Claude</option>
-                        <option value="gemini">Gemini</option>
-                        <option value="customAPI">Custom API</option>
-                      </select></span>
-                    </div>
-                  </div>
-                  <div class="settings-group provider-details" data-provider-detail="cli">
-                    <div class="settings-row"><strong>Connection status</strong><span>Connected</span></div>
-                    <div class="settings-actions" aria-hidden="true"><span class="hud-button emphasized">Connect</span><span class="hud-button">Choose CLI…</span></div>
-                    <div class="settings-row"><strong>Model</strong><span>Agent Default</span></div>
-                    <div class="settings-row"><strong>Reasoning effort</strong><span>Agent Default</span></div>
-                  </div>
-                  <div class="settings-group provider-details" data-provider-detail="api" hidden>
-                    <div class="settings-row"><strong>Connection status</strong><span>Settings saved</span></div>
-                    <div class="settings-row api-address"><strong>API URL</strong><span class="settings-value">https://example.com/v1</span></div>
-                    <div class="settings-row"><strong>Model ID</strong><span class="settings-value" data-model>vision-model</span></div>
-                    <div class="settings-row"><strong>API key</strong><span>Saved in Keychain</span></div>
-                  </div>
+                <div class="agent-reply">
+                  <strong data-agent-reply-name>Codex</strong>
+                  <p>Conversion fell from 3.2% to 2.4%.</p>
                 </div>
+              </div>
+              <svg class="agent-branches agent-branches-wide" viewBox="0 0 120 320" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <use href="#agent-wire-codex" class="agent-wire" data-agent-edge="codex" data-active/>
+                <use href="#agent-wire-claude" class="agent-wire" data-agent-edge="claude"/>
+                <use href="#agent-wire-gemini" class="agent-wire" data-agent-edge="gemini"/>
+                <use href="#agent-wire-custom" class="agent-wire" data-agent-edge="customAPI"/>
+                <use href="#agent-wire-codex" class="agent-flow" data-agent-edge="codex" data-active/>
+                <use href="#agent-wire-claude" class="agent-flow" data-agent-edge="claude"/>
+                <use href="#agent-wire-gemini" class="agent-flow" data-agent-edge="gemini"/>
+                <use href="#agent-wire-custom" class="agent-flow" data-agent-edge="customAPI"/>
+              </svg>
+              <svg class="agent-branches agent-branches-narrow" viewBox="0 0 320 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <g transform="matrix(0 1 1 0 0 0)">
+                  <use href="#agent-wire-codex" class="agent-wire" data-agent-edge="codex" data-active/>
+                  <use href="#agent-wire-claude" class="agent-wire" data-agent-edge="claude"/>
+                  <use href="#agent-wire-gemini" class="agent-wire" data-agent-edge="gemini"/>
+                  <use href="#agent-wire-custom" class="agent-wire" data-agent-edge="customAPI"/>
+                  <use href="#agent-wire-codex" class="agent-flow" data-agent-edge="codex" data-active/>
+                  <use href="#agent-wire-claude" class="agent-flow" data-agent-edge="claude"/>
+                  <use href="#agent-wire-gemini" class="agent-flow" data-agent-edge="gemini"/>
+                  <use href="#agent-wire-custom" class="agent-flow" data-agent-edge="customAPI"/>
+                </g>
+              </svg>
+              <div class="agent-providers" role="group" aria-label="Available agents">
+                <button class="agent-node" type="button" data-agent-choice="codex" aria-pressed="true" disabled>
+                  <img src="assets/agent-openai.png" width="96" height="96" alt="">
+                  <span>Codex</span>
+                </button>
+                <button class="agent-node" type="button" data-agent-choice="claude" aria-pressed="false" disabled>
+                  <img src="assets/agent-claude.png" width="96" height="96" alt="">
+                  <span>Claude</span>
+                </button>
+                <button class="agent-node" type="button" data-agent-choice="gemini" aria-pressed="false" disabled>
+                  <img src="assets/agent-gemini.png" width="96" height="96" alt="">
+                  <span>Gemini</span>
+                </button>
+                <button class="agent-node" type="button" data-agent-choice="customAPI" aria-pressed="false" disabled>
+                  <span class="agent-api-icon" aria-hidden="true"><i></i></span>
+                  <span>Custom API</span>
+                </button>
               </div>
             </div>
           </div>
           <figcaption class="demo-caption">
-            <span class="demo-caption-label">Agent settings<span class="caption-divider"></span>Sample setup</span>
+            <span class="demo-caption-label">Agents<span class="caption-divider"></span>Sample chat</span>
             <span class="demo-status" data-step-caption aria-hidden="true">Codex CLI</span>
           </figcaption>
         </figure>
